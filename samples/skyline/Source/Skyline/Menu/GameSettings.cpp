@@ -3,8 +3,11 @@
 #include "Menu/GameSettings.h"
 
 #include "AudioDevice.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Scalability.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -13,6 +16,12 @@ namespace
 	/** The most that a window takes of the screen's width and height at first. The player can drag it to any size. */
 	constexpr double WindowShare = 2.0 / 3;
 	constexpr double WindowShape = 16.0 / 9;
+
+	/**
+	 * The most pixels that are drawn for a frame. This keeps a race at 120 frames a second on a large screen. The size
+	 * is fixed and not Unreal's dynamic resolution, which leaves ragged edges around the towers when the camera moves.
+	 */
+	constexpr double MostPixels = 2560.0 * 1440;
 
 	FIntPoint WindowSize(const FIntPoint& Screen)
 	{
@@ -44,6 +53,39 @@ void UGameSettings::SetQuality(int32 Level)
 	SetOverallScalabilityLevel(FMath::Clamp(Level, 0, Epic));
 	ApplyNonResolutionSettings();
 	SaveSettings();
+}
+
+void UGameSettings::ApplyNonResolutionSettings()
+{
+	Super::ApplyNonResolutionSettings();
+	// In the editor the size is the editor's own.
+	if (GIsEditor || IsRunningDedicatedServer())
+	{
+		return;
+	}
+	if (!Resized.IsValid())
+	{
+		Resized = FViewport::ViewportResizedEvent.AddUObject(this, &UGameSettings::OnViewportResized);
+	}
+	const FViewport* Viewport = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+	SetDrawnSize(Viewport ? Viewport->GetSizeXY() : GetScreenResolution());
+}
+
+void UGameSettings::OnViewportResized(FViewport* Viewport, uint32)
+{
+	SetDrawnSize(Viewport->GetSizeXY());
+}
+
+void UGameSettings::SetDrawnSize(FIntPoint Screen)
+{
+	const double Pixels = static_cast<double>(Screen.X) * Screen.Y;
+	if (Pixels <= 0)
+	{
+		return;
+	}
+	// The share counts for the width and for the height.
+	ScalabilityQuality.ResolutionQuality = 100 * FMath::Min(1.0, FMath::Sqrt(MostPixels / Pixels));
+	Scalability::SetQualityLevels(ScalabilityQuality);
 }
 
 void UGameSettings::SetFullScreen(bool bFull)
