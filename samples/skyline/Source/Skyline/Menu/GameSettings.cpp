@@ -10,8 +10,15 @@ namespace
 {
 	constexpr int32 Epic = 3;
 	constexpr int32 FullVolume = 100;
-	/** Of the screen, for a window. */
+	/** The most that a window takes of the screen's width and height at first. The player can drag it to any size. */
 	constexpr double WindowShare = 2.0 / 3;
+	constexpr double WindowShape = 16.0 / 9;
+
+	FIntPoint WindowSize(const FIntPoint& Screen)
+	{
+		const double Height = FMath::Min(Screen.Y * WindowShare, Screen.X * WindowShare / WindowShape);
+		return FIntPoint(FMath::RoundToInt32(Height * WindowShape), FMath::RoundToInt32(Height));
+	}
 }
 
 UGameSettings& UGameSettings::Get()
@@ -43,7 +50,7 @@ void UGameSettings::SetFullScreen(bool bFull)
 {
 	const FIntPoint Screen = GetDesktopResolution();
 	SetFullscreenMode(bFull ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
-	SetScreenResolution(bFull ? Screen : FIntPoint(FMath::RoundToInt32(Screen.X * WindowShare), FMath::RoundToInt32(Screen.Y * WindowShare)));
+	SetScreenResolution(bFull ? Screen : WindowSize(Screen));
 	ApplyResolutionSettings(false);
 	ConfirmVideoMode();
 	SaveSettings();
