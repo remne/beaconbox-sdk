@@ -47,6 +47,16 @@ UInstancedStaticMeshComponent* ACoursePiece::AddModels(const TCHAR* Name, UStati
 	return Component;
 }
 
+void ACoursePiece::MakeMovable()
+{
+	RootComponent->SetMobility(EComponentMobility::Movable);
+	Solid->SetMobility(EComponentMobility::Movable);
+	for (UInstancedStaticMeshComponent* Component : Models)
+	{
+		Component->SetMobility(EComponentMobility::Movable);
+	}
+}
+
 void ACoursePiece::SetSolid(const FVector& Middle, const FVector& Size)
 {
 	Solid->SetRelativeLocation(Middle);

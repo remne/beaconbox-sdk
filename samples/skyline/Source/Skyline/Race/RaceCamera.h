@@ -8,6 +8,7 @@
 #include "RaceCamera.generated.h"
 
 class ACheckpoint;
+class ALoop;
 class ARaceState;
 class ARunner;
 enum class ERacePhase : uint8;
@@ -57,6 +58,8 @@ private:
 	void Fade(float DeltaTime);
 
 	void ShowFlyover(FMinimalViewInfo& Shot) const;
+	/** Watches from the side while the runner rides a loop, so that the player keeps the view. */
+	void ShowLoop(FMinimalViewInfo& Shot, float DeltaTime);
 	void ShowReplay(FMinimalViewInfo& Shot) const;
 
 	EView View = EView::Runner;
@@ -69,6 +72,10 @@ private:
 	bool bHasFinished = false;
 
 	FCoursePath Path;
+
+	/** The loop that is or was ridden, and how much of the view is beside it, from 0 to 1. */
+	TWeakObjectPtr<const ALoop> Loop;
+	double LoopShare = 0;
 
 	TArray<FMoment> Recording;
 	/** When the replay starts, or 0. */

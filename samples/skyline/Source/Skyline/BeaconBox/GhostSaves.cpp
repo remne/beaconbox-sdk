@@ -3,6 +3,7 @@
 #include "BeaconBox/GhostSaves.h"
 
 #include "BeaconBoxSubsystem.h"
+#include "Course/Courses.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -14,11 +15,15 @@ DEFINE_LOG_CATEGORY_STATIC(LogGhosts, Log, All);
 
 namespace
 {
-	const FString Folder(TEXT("ghosts/cloudbreak/"));
 	const FString Ending(TEXT(".ghost"));
 	constexpr double MillisecondsPerSecond = 1000;
-	/** Each player has only so much space in the cloud. */
+	/** On each course. Each player has only so much space in the cloud. */
 	constexpr int32 MostSaved = 5;
+
+	FString FolderOf(const FCourse& Course)
+	{
+		return FString::Printf(TEXT("ghosts/%s/"), *Course.Id);
+	}
 }
 
 void UGhostSaves::Initialize(FSubsystemCollectionBase& Collection)
@@ -43,36 +48,63 @@ void UGhostSaves::Refresh()
 		for (const FBeaconBoxCloudFile& File : Files)
 		{
 			const double Milliseconds = FCString::Atod(*FPaths::GetBaseFilename(File.Path));
-			if (File.Path.StartsWith(Folder) && File.Path.EndsWith(Ending) && Milliseconds > 0)
+			if (File.Path.StartsWith(TEXT("ghosts/")) && File.Path.EndsWith(Ending) && Milliseconds > 0)
 			{
 				Saved.Add({ File.Path, Milliseconds / MillisecondsPerSecond, File.ModifiedAt });
 			}
 		}
 		Saved.Sort([](const FSavedGhost& A, const FSavedGhost& B) { return A.FinishTime < B.FinishTime; });
-		const bool bNewBest = !bChosen && Saved.Num() > 0 && Saved[0].Path != RivalPath;
 		OnChanged.Broadcast();
-		if (bNewBest)
+		for (const FCourse& Course : Courses::All())
 		{
-			Choose(Saved[0].Path);
-			bChosen = false;
+			const TArray<FSavedGhost> Best = GetSaved(Course);
+			const FRival& Rival = Rivals.FindOrAdd(Course.Id);
+			if (!Rival.bChosen && Best.Num() > 0 && Best[0].Path != Rival.Path)
+			{
+				Load(Course, Best[0].Path);
+			}
 		}
 	}));
 }
 
-void UGhostSaves::Choose(const FString& Path)
+TArray<FSavedGhost> UGhostSaves::GetSaved(const FCourse& Course) const
 {
-	bChosen = true;
-	RivalPath = Path;
-	Rival.Reset();
+	return Saved.FilterByPredicate([Folder = FolderOf(Course)](const FSavedGhost& Ghost) { return Ghost.Path.StartsWith(Folder); });
+}
+
+const FGhost* UGhostSaves::GetRival(const FCourse& Course) const
+{
+	const FRival* Rival = Rivals.Find(Course.Id);
+	return Rival != nullptr && Rival->Ghost.IsSet() ? &Rival->Ghost.GetValue() : nullptr;
+}
+
+FString UGhostSaves::GetRivalPath(const FCourse& Course) const
+{
+	const FRival* Rival = Rivals.Find(Course.Id);
+	return Rival != nullptr ? Rival->Path : FString();
+}
+
+void UGhostSaves::Choose(const FCourse& Course, const FString& Path)
+{
+	Rivals.FindOrAdd(Course.Id).bChosen = true;
+	Load(Course, Path);
+}
+
+void UGhostSaves::Load(const FCourse& Course, const FString& Path)
+{
+	FRival& Wanted = Rivals.FindOrAdd(Course.Id);
+	Wanted.Path = Path;
+	Wanted.Ghost.Reset();
 	OnChanged.Broadcast();
 	if (Path.IsEmpty())
 	{
 		return;
 	}
-	UBeaconBoxSubsystem::Get()->CloudRead(Path, FBeaconBoxCloudRead::CreateWeakLambda(this, [this, Path](const FBeaconBoxResult& Result, const TArray<uint8>& File)
+	UBeaconBoxSubsystem::Get()->CloudRead(Path, FBeaconBoxCloudRead::CreateWeakLambda(this, [this, Path, Id = Course.Id](const FBeaconBoxResult& Result, const TArray<uint8>& File)
 	{
 		// The player may have chosen another one meanwhile.
-		if (Path != RivalPath)
+		FRival& Rival = Rivals.FindOrAdd(Id);
+		if (Path != Rival.Path)
 		{
 			return;
 		}
@@ -80,12 +112,12 @@ void UGhostSaves::Choose(const FString& Path)
 		FGhost Loaded;
 		if (Result.IsOk() && Loaded.FromFile(File))
 		{
-			Rival = MoveTemp(Loaded);
+			Rival.Ghost = MoveTemp(Loaded);
 			UE_LOG(LogGhosts, Log, TEXT("Racing against %s"), *Path);
 		}
 		else
 		{
-			RivalPath.Empty();
+			Rival.Path.Empty();
 			UE_LOG(LogGhosts, Warning, TEXT("%s cannot be used: %s"), *Path, *Result.Message);
 		}
 		OnChanged.Broadcast();
@@ -96,11 +128,12 @@ void UGhostSaves::Delete(const FString& Path)
 {
 	UBeaconBoxSubsystem::Get()->CloudDelete(Path, FBeaconBoxDone::CreateWeakLambda(this, [this, Path](const FBeaconBoxResult& Result)
 	{
-		if (Result.IsOk() && Path == RivalPath)
+		for (TPair<FString, FRival>& Rival : Rivals)
 		{
-			Rival.Reset();
-			RivalPath.Empty();
-			bChosen = false;
+			if (Result.IsOk() && Path == Rival.Value.Path)
+			{
+				Rival.Value = FRival();
+			}
 		}
 		Refresh();
 	}));
@@ -113,8 +146,10 @@ void UGhostSaves::Finished(ARunnerState& Runner)
 	{
 		return;
 	}
-	const bool bFull = Saved.Num() >= MostSaved;
-	if (bFull && Runner.FinishTime >= Saved.Last().FinishTime)
+	const FCourse& Course = Courses::Of(*Runner.GetWorld());
+	const TArray<FSavedGhost> Best = GetSaved(Course);
+	const bool bFull = Best.Num() >= MostSaved;
+	if (bFull && Runner.FinishTime >= Best.Last().FinishTime)
 	{
 		return;
 	}
@@ -124,8 +159,8 @@ void UGhostSaves::Finished(ARunnerState& Runner)
 		return;
 	}
 	Ghost.FinishTime = Runner.FinishTime;
-	const FString Slowest = bFull ? Saved.Last().Path : FString();
-	const FString Path = FString::Printf(TEXT("%s%d%s"), *Folder, FMath::RoundToInt32(Runner.FinishTime * MillisecondsPerSecond), *Ending);
+	const FString Slowest = bFull ? Best.Last().Path : FString();
+	const FString Path = FString::Printf(TEXT("%s%d%s"), *FolderOf(Course), FMath::RoundToInt32(Runner.FinishTime * MillisecondsPerSecond), *Ending);
 	UBeaconBoxSubsystem::Get()->CloudWrite(Path, Ghost.ToFile(), FBeaconBoxDone::CreateWeakLambda(this, [this, Path, Slowest](const FBeaconBoxResult& Result)
 	{
 		UE_LOG(LogGhosts, Log, TEXT("%s: %s"), *Path, Result.IsOk() ? TEXT("saved") : *Result.Message);

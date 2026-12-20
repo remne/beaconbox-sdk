@@ -4,6 +4,8 @@ The sample game of the BeaconBox SDK for Unreal Engine: a race for 1 to 8 player
 
 You are a robot on one wheel. Jump from platform to platform, run along walls, dash over the gaps and pass every gate. Alone you race against the ghost of your best run.
 
+There are two courses. **Cloudbreak**, at sunset, is the easy one. **Nightfall** has moving platforms, walls that come and go, lasers, boost pads and a loop. A laser costs you speed: jump over it or dash through it. What moves follows the clock of the race, so it is the same in every race and you can learn it.
+
 ## Try it
 
 1. Open `Skyline.uproject` with Unreal Engine 5.9. It finds the plugin in `unreal/BeaconBox` of this repository and asks to build the C++ code. You need Visual Studio with the C++ tools.
@@ -46,7 +48,7 @@ The rest of the game:
 |---|---|
 | `Race` | Rules, state, camera, display, sounds and the ghost |
 | `Runner` | The robot: movement, look, effects and sounds |
-| `Course` | The pieces of a course |
+| `Course` | The pieces of a course, its obstacles, the list of courses, and the traffic in the sky |
 | `Menu`, `UI` | The menu in Slate, and what all its pages share |
 
 ## Run a server
@@ -56,6 +58,8 @@ Create a key under **Publishing Studio › Multiplayer** and set it as the envir
 ```
 UnrealEditor.exe <path>\Skyline.uproject /Game/Courses/Cloudbreak -server -log -ServerName="My server" -Region=eu-north
 ```
+
+For the other course, write `/Game/Courses/Nightfall`.
 
 | Option | Default | |
 |---|---|---|
@@ -78,6 +82,6 @@ Each item says who may write it. Skyline's server reports who won, because a pla
 
 ## Change the looks
 
-The models are in `Models/Skyline.blend`. The scripts in `Tools` made them, the materials, the effects, the signs and the sounds, and they build the course too. `Tools/build_cloudbreak.py` replaces the whole level, so do not run it after you changed the level by hand.
+The models are in `Models/Skyline.blend`. The scripts in `Tools` made them, the materials, the effects, the signs and the sounds, and they build the courses too. `Tools/build_courses.py` replaces both levels, so do not run it after you changed a level by hand.
 
 The fonts are Chakra Petch, with the license in `Fonts/OFL.txt`.

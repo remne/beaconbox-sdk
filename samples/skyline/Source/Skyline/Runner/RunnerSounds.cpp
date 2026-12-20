@@ -42,6 +42,8 @@ URunnerSounds::URunnerSounds()
 	JumpSound = Find(TEXT("S_Jump"));
 	LandSound = Find(TEXT("S_Land"));
 	FallSound = Find(TEXT("S_Fall"));
+	BoostSound = Find(TEXT("S_Boost"));
+	StumbleSound = Find(TEXT("S_Zap"));
 	Distance = CreateDefaultSubobject<USoundAttenuation>(TEXT("Distance"));
 	Distance->Attenuation.AttenuationShapeExtents.X = NearDistance;
 	Distance->Attenuation.FalloffDistance = FadeDistance;
@@ -87,6 +89,17 @@ void URunnerSounds::Play(const ARunner& Runner, bool bDashing, float DeltaSecond
 			Once(FallSound, Runner, 0.7f);
 		}
 		LastFalls = Falls;
+		// Only the player's own game knows these.
+		if (Movement.IsBoosting() && !bWasBoosting)
+		{
+			Once(BoostSound, Runner, 0.8f);
+		}
+		if (Movement.IsStumbling() && !bWasStumbling)
+		{
+			Once(StumbleSound, Runner, 0.8f);
+		}
+		bWasBoosting = Movement.IsBoosting();
+		bWasStumbling = Movement.IsStumbling();
 	}
 
 	if (bDashing && !bWasDashing)

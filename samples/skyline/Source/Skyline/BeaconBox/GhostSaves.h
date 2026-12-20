@@ -8,6 +8,7 @@
 #include "GhostSaves.generated.h"
 
 class ARunnerState;
+struct FCourse;
 
 /** A ghost in the cloud. */
 struct FSavedGhost
@@ -31,31 +32,39 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	/** The saved runs, the best first. */
-	const TArray<FSavedGhost>& GetSaved() const { return Saved; }
+	/** The saved runs on a course, the best first. */
+	TArray<FSavedGhost> GetSaved(const FCourse& Course) const;
 	/** The run to race against, or null. */
-	const FGhost* GetRival() const { return Rival.IsSet() ? &Rival.GetValue() : nullptr; }
+	const FGhost* GetRival(const FCourse& Course) const;
 	/** The path of the rival, or empty. */
-	const FString& GetRivalPath() const { return RivalPath; }
+	FString GetRivalPath(const FCourse& Course) const;
 	/** Why the last call failed, or empty. */
 	const FString& GetProblem() const { return Problem; }
 
 	/** Looks what is in the cloud. */
 	void Refresh();
-	/** Loads a run to race against. An empty path races against nobody. */
-	void Choose(const FString& Path);
+	/** Loads a run to race against on a course. An empty path races against nobody. */
+	void Choose(const FCourse& Course, const FString& Path);
 	void Delete(const FString& Path);
 
 	FSimpleMulticastDelegate OnChanged;
 
 private:
+	/** Whom the player races against on a course. */
+	struct FRival
+	{
+		FString Path;
+		TOptional<FGhost> Ghost;
+		/** Until the player chooses, the rival is the best run. */
+		bool bChosen = false;
+	};
+
+	void Load(const FCourse& Course, const FString& Path);
 	/** Saves the run if it is one of the best, and drops the slowest. */
 	void Finished(ARunnerState& Runner);
 
 	TArray<FSavedGhost> Saved;
-	TOptional<FGhost> Rival;
-	FString RivalPath;
+	/** By the ID of the course. */
+	TMap<FString, FRival> Rivals;
 	FString Problem;
-	/** Until the player chooses, the rival is the best run. */
-	bool bChosen = false;
 };

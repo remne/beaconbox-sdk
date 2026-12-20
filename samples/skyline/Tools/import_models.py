@@ -25,6 +25,9 @@ SLOTS = {
     "Leaf": "M_Leaf",
     "Bark": "MI_Bark",
     "Soil": "MI_Soil",
+    "Laser": "MI_LightRed",
+    "Lamp": "MI_LightWhite",
+    "Screen": "MI_SignBeacon",
 }
 
 library = unreal.EditorAssetLibrary
@@ -72,13 +75,10 @@ return float4(color * glow, pane);
 
 
 def windows():
-    """The fronts of the towers."""
-    path = MATERIALS + "M_Windows"
-    if library.does_asset_exist(path):
-        material = library.load_asset(path)
-        editing.delete_all_material_expressions(material)
-    else:
-        material = assets.create_asset("M_Windows", MATERIALS[:-1], unreal.Material, unreal.MaterialFactoryNew())
+    """The fronts of the towers. Delete M_Windows with the editor closed to make it again."""
+    if library.does_asset_exist(MATERIALS + "M_Windows"):
+        return
+    material = assets.create_asset("M_Windows", MATERIALS[:-1], unreal.Material, unreal.MaterialFactoryNew())
 
     def node(kind, x, y, **properties):
         made = editing.create_material_expression(material, kind, x, y)

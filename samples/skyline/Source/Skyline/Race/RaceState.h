@@ -77,6 +77,12 @@ public:
 	double GetPhaseEnd() const { return PhaseEnd; }
 	/** Seconds since the start, 0 before it. */
 	double GetRaceTime() const;
+	/**
+	 * What everything that moves on a course goes by: the race time, and before the start the time until then, below 0.
+	 * So a course is the same in each race, for each player and for a ghost.
+	 */
+	double GetCourseTime() const;
+	static double GetCourseTime(const UWorld& World);
 
 	/** Server only. */
 	void SetPhase(ERacePhase NewPhase, double NewPhaseEnd);

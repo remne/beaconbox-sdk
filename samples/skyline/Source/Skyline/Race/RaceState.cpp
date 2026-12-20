@@ -92,6 +92,19 @@ double ARaceState::GetRaceTime() const
 	return StartedAt > 0 ? FMath::Max(0.0, GetServerWorldTimeSeconds() - StartedAt) : 0;
 }
 
+double ARaceState::GetCourseTime() const
+{
+	const double Start = StartedAt > 0 ? StartedAt : PhaseEnd;
+	return Start > 0 ? GetServerWorldTimeSeconds() - Start : 0;
+}
+
+double ARaceState::GetCourseTime(const UWorld& World)
+{
+	const ARaceState* Race = World.GetGameState<ARaceState>();
+	// In the menu there is no race, and the course moves all the same.
+	return Race != nullptr ? Race->GetCourseTime() : World.GetTimeSeconds();
+}
+
 void ARaceState::SetPlaces(int32 NewPlaces, bool bNewPassword)
 {
 	Places = NewPlaces;

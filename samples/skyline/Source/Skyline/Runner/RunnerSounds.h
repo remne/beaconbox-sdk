@@ -51,6 +51,10 @@ private:
 	TObjectPtr<USoundBase> LandSound;
 	UPROPERTY()
 	TObjectPtr<USoundBase> FallSound;
+	UPROPERTY()
+	TObjectPtr<USoundBase> BoostSound;
+	UPROPERTY()
+	TObjectPtr<USoundBase> StumbleSound;
 	/** How far away it is heard. */
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> Distance;
@@ -61,6 +65,8 @@ private:
 	bool bWasDashing = false;
 	bool bWasOnGround = true;
 	bool bWasOnWall = false;
+	bool bWasBoosting = false;
+	bool bWasStumbling = false;
 	double LastUpSpeed = 0;
 	int32 LastFalls = 0;
 };

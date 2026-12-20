@@ -1,16 +1,17 @@
 # Copyright Remne Technologies AB.
-"""Builds the course Cloudbreak from the models in /Game/Models.
+"""Builds the courses from the models in /Game/Models.
 
-Run it in the editor: Tools > Execute Python Script. It replaces the level
-/Game/Courses/Cloudbreak.
+Run it in the editor: Tools > Execute Python Script. It replaces the levels in
+/Game/Courses. With the name of a course after the script it builds only that one.
 """
 
 import math
 import random
+import sys
 
 import unreal
 
-LEVEL = "/Game/Courses/Cloudbreak"
+LEVELS = "/Game/Courses/"
 MATERIALS = "/Game/Materials"
 MODELS = "/Game/Models/"
 CLOUD_DEPTH = 300000.0  # the ground lies this far below the course
@@ -114,6 +115,7 @@ class Course:
         self.yaw = 0.0
         self.count = 0
         self.gates = 0
+        self.things = 0
         self.places = []  # where no tower may stand
         self.platforms = []  # for what stands on and around them
 
@@ -128,14 +130,15 @@ class Course:
     def move(self, ahead, side=0.0, up=0.0):
         self.x, self.y, self.z = self.at(ahead, side, up)
 
-    def platform(self, length, width, gap=0.0, up=0.0, side=0.0, turn=0.0):
-        """Jumps the gap, then puts a platform whose top is the new height."""
+    def platform(self, length, width, gap=0.0, up=0.0, side=0.0, turn=0.0, **moving):
+        """Jumps the gap, then puts a platform whose top is the new height. With reach, period and phase it moves."""
         self.move(gap, side, up)
         self.yaw += turn
         self.count += 1
         self.places.append(self.at(length / 2))
         self.platforms.append(Spot(self, length, width, turn))
-        piece(unreal.Platform, "Platform%02d" % self.count, self.at(0), "Course/Platforms", self.yaw, CYAN, length=length, width=width)
+        kind, light = (unreal.MovingPlatform, MAGENTA) if moving else (unreal.Platform, CYAN)
+        piece(kind, "Platform%02d" % self.count, self.at(0), "Course/Platforms", self.yaw, light, length=length, width=width, **moving)
         self.move(length)
 
     def gate(self, back=500.0):
@@ -149,19 +152,53 @@ class Course:
         frame = gate.get_component_by_class(unreal.StaticMeshComponent)
         frame.set_material(frame.get_material_index("Glow"), MAGENTA)
 
-    def wall(self, ahead, length, side, up=0.0):
-        """A wall beside the way, to run on."""
+    def wall(self, ahead, length, side, up=0.0, **switching):
+        """A wall beside the way, to run on. With period, on_share and phase it comes and goes."""
         self.count += 1
         self.places.append(self.at(ahead + length / 2, side, up))
-        piece(unreal.RunWall, "Wall%02d" % self.count, self.at(ahead, side, up - 200), "Course/Walls", self.yaw, ORANGE, length=length)
+        kind, light = (unreal.SwitchWall, MAGENTA) if switching else (unreal.RunWall, ORANGE)
+        piece(kind, "Wall%02d" % self.count, self.at(ahead, side, up - 200), "Course/Walls", self.yaw, light, length=length, **switching)
+
+    def put(self, kind, label, ahead, side=0.0, up=0.0, **values):
+        """An obstacle on the platform just built, or on a shortcut beside it."""
+        self.things += 1
+        spot = self.platforms[-1]
+        actor = actors.spawn_actor_from_class(kind, unreal.Vector(*spot.at(ahead, side, up)), unreal.Rotator(roll=0, pitch=0, yaw=spot.yaw))
+        for name, value in values.items():
+            actor.set_editor_property(name, value)
+        actor.set_actor_label("%s%02d" % (label, self.things))
+        actor.set_folder_path("Course/Obstacles")
+        return actor
+
+    def laser(self, ahead, reach, turn_speed, start_angle=0.0):
+        self.put(unreal.LaserBar, "Laser", ahead, reach=reach, turn_speed=turn_speed, start_angle=start_angle)
+
+    def boost(self, ahead, side=0.0):
+        pad = self.put(unreal.BoostPad, "Boost", ahead, side)
+        part = pad.get_component_by_class(unreal.StaticMeshComponent)
+        part.set_material(part.get_material_index("Glow"), ORANGE)
+
+    def loop(self, ahead):
+        self.put(unreal.Loop, "Loop", ahead, light=CYAN)
+
+    def shortcut(self, ahead, length, width, side):
+        """A narrow platform beside the way, counted from the end of the platform just built."""
+        spot = self.platforms[-1]
+        self.put(unreal.Platform, "Shortcut", spot.length + ahead, side, length=length, width=width, light=ORANGE, beside_the_way=True)
+        self.places.append(spot.at(spot.length + ahead + length / 2, side))
 
 
-def build_course():
-    course = Course()
-    # The start: room for eight, then easy jumps.
+def begin(course):
+    """The start: room for eight."""
     course.platform(2600, 1800)
     start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(500, 0, 100))
     start.set_folder_path("Course")
+
+
+def cloudbreak():
+    course = Course()
+    begin(course)
+    # Easy jumps.
     course.platform(1200, 800, gap=700)
     course.platform(1000, 700, gap=800, up=120, side=250)
     course.platform(1000, 700, gap=800, up=120, side=-450)
@@ -220,12 +257,87 @@ def build_course():
     return course
 
 
-def build_city(course):
-    """Towers that rise out of the clouds around the course, with room between them."""
-    chance = random.Random(7)
+def nightfall():
+    """The hard one. What moves goes by the race clock, so it can be learned."""
+    course = Course()
+    begin(course)
+    # The first pad, and a gap that needs it.
+    course.platform(1300, 700, gap=800)
+    course.boost(850)
+    course.platform(1600, 900, gap=2000)
+    course.platform(2600, 1700, gap=800, up=100)
+    course.laser(1000, 750, 70, 60)
+    course.gate()
+
+    # From side to side.
+    for index in range(4):
+        course.platform(1000, 650, gap=700, up=40, reach=unreal.Vector(0, 420, 0), period=6.5, phase=index * 0.25)
+    course.platform(1800, 1700, gap=750)
+    course.gate()
+
+    # Walls that come and go.
+    course.wall(400, 2600, -380, period=5.0, on_share=0.62, phase=0.0)
+    course.wall(3300, 2600, 380, up=100, period=5.0, on_share=0.62, phase=0.7)
+    course.platform(2600, 1700, gap=6300, up=100)
+    course.laser(1000, 750, -95, 20)
+    course.gate()
+
+    # The loop. Only its boost reaches the other side.
+    course.platform(1000, 700, gap=750)
+    course.platform(3200, 1500, gap=750)
+    course.loop(1900)
+    course.platform(2400, 1500, gap=2100, up=-150)
+    course.gate()
+
+    # A curve of lifts.
+    for index in range(6):
+        course.platform(950, 700, gap=680, up=90, turn=-16, reach=unreal.Vector(0, 0, 170), period=5.5, phase=index * 0.3)
+    course.platform(1800, 1700, gap=750, up=80)
+    course.gate()
+
+    # Up between walls that come and go, then two lasers against each other.
+    course.wall(500, 1900, -420, up=100, period=4.5, on_share=0.65, phase=0.0)
+    course.wall(1700, 1900, 420, up=350, period=4.5, on_share=0.65, phase=0.75)
+    course.wall(3000, 1900, -420, up=600, period=4.5, on_share=0.65, phase=0.5)
+    course.platform(3400, 1700, gap=5200, up=650)
+    course.laser(800, 620, 100, 0)
+    course.laser(2050, 620, -100, 90)
+    course.gate(350)
+
+    # Steps in a zigzag, or a narrow way with boosts to the right of them.
+    course.shortcut(600, 1000, 320, 900)
+    course.boost(course.platforms[-1].length + 600 + 650, 900)
+    course.shortcut(3700, 1000, 320, 900)
+    course.boost(course.platforms[-1].length + 3700 + 650, 900)
+    course.shortcut(6800, 900, 320, 900)
+    for index in range(5):
+        course.platform(900, 560, gap=720, side=(-300, 600, -600, 600, -600)[index], reach=unreal.Vector(160, 0, 0), period=4.0, phase=index * 0.5)
+    course.platform(1800, 1700, gap=750, side=300)
+    course.gate()
+
+    # Two dashes, with a laser between them.
+    course.platform(2200, 900, gap=1750, up=-100)
+    course.laser(1150, 420, 130, 45)
+    course.platform(2200, 900, gap=1750, up=-100)
+
+    # Down, with every second step moving, then a boost to the finish.
+    for index in range(6):
+        moving = dict(reach=unreal.Vector(0, 260, 0), period=5.0, phase=index * 0.2) if index % 2 else {}
+        course.platform(1000, 600, gap=820, up=-160, side=340 if index % 2 else -340, **moving)
+    course.platform(2400, 900, gap=850, up=-100)
+    course.boost(1750)
+    course.platform(3600, 2000, gap=3000, up=-900)
+    course.gate(1400)
+    return course
+
+
+def build_city(course, seed):
+    """Towers that rise out of the clouds around the course, with room between them. Returns where they are."""
+    chance = random.Random(seed)
     middle = [sum(place[axis] for place in course.places) / len(course.places) for axis in (0, 1)]
     kinds = ("SM_TowerFins", "SM_TowerRound", "SM_TowerSplit")
     towers = []
+    tops = []
     for index in range(600):
         angle = chance.uniform(0, 2 * math.pi)
         distance = 4000 + 106000 * chance.random() ** 0.8
@@ -237,6 +349,7 @@ def build_city(course):
         if any(math.dist((x, y), other[:2]) < 1500 * (scale + other[2]) for other in towers):
             continue
         towers.append((x, y, scale))
+        tops.append(top)
         yaw = chance.choice((0, 15, 30, 45))
         light = chance.choice((CITY_CYAN, CITY_MAGENTA, CITY_ORANGE))
         parts = [model(chance.choice(kinds), "Tower%03d" % index, (x, y, top), "City", yaw, scale, light)]
@@ -249,6 +362,61 @@ def build_city(course):
         for number, part in enumerate(parts):
             # So that every part has other windows lit.
             part.static_mesh_component.set_default_custom_primitive_data_float(0, index * 8 + number)
+    return [(*tower, top) for tower, top in zip(towers, tops)]
+
+
+def free_way(x, y, z, yaw, course, towers, room, most):
+    """How far a line through a point is free in both directions, up to a tower."""
+    ways = []
+    for sign in (1, -1):
+        along = (math.cos(math.radians(yaw)) * sign, math.sin(math.radians(yaw)) * sign)
+        way = most
+        for other_x, other_y, scale, top in towers:
+            ahead = (other_x - x) * along[0] + (other_y - y) * along[1]
+            beside = abs((other_x - x) * along[1] - (other_y - y) * along[0])
+            if ahead > 0 and beside < 1100 * scale + room and z < top + 2400 * scale + room:
+                # Into its middle, where the end of the lane does not show. A large vehicle turns back before.
+                way = min(way, ahead if beside < 800 * scale and room < 1000 else ahead - 1500 * scale - room)
+        for place in course.places:
+            ahead = (place[0] - x) * along[0] + (place[1] - y) * along[1]
+            beside = abs((place[0] - x) * along[1] - (place[1] - y) * along[0])
+            if ahead > -1500 and beside < 1800 + room and abs(place[2] - z) < 1800 + room:
+                way = min(way, ahead - 1500)
+        ways.append(way)
+    return ways
+
+
+def lane(label, vehicle, course, towers, chance, light, room, shortest, most, heights, distances, **values):
+    """A flight lane somewhere beside the course, where nothing is in its way."""
+    for _ in range(4000):
+        x, y, z = chance.choice(course.places)
+        angle, distance = chance.uniform(0, 2 * math.pi), chance.uniform(*distances)
+        x, y, z = x + math.cos(angle) * distance, y + math.sin(angle) * distance, z + chance.uniform(*heights)
+        yaw = chance.uniform(0, 360)
+        front, back = free_way(x, y, z, yaw, course, towers, room, most)
+        if min(front, back) < 0 or front + back < shortest:
+            continue
+        start = (x - math.cos(math.radians(yaw)) * back, y - math.sin(math.radians(yaw)) * back, z)
+        actor = actors.spawn_actor_from_class(unreal.FlightLane, unreal.Vector(*start), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+        for name, value in dict(vehicle=library.load_asset(MODELS + vehicle), light=light, length=front + back, **values).items():
+            actor.set_editor_property(name, value)
+        actor.set_actor_label(label)
+        actor.set_folder_path("Life")
+        return front + back
+    unreal.log_warning("No room for " + label)
+    return 0
+
+
+def build_life(course, towers, seed):
+    """Traffic between the towers, and an airship."""
+    chance = random.Random(seed)
+    lights = (CITY_CYAN, CITY_MAGENTA, CITY_ORANGE)
+    for number in range(18):
+        truck = number % 4 == 3
+        lane("Traffic%02d" % number, "SM_Truck" if truck else "SM_Car", course, towers, chance, lights[number % 3], 350, 22000, 45000, (-1500, 2600), (2200, 11000),
+             vehicles=chance.randint(5, 8) if truck else chance.randint(9, 16), speed=chance.uniform(1500, 2000) if truck else chance.uniform(2200, 3600), spread=220, size=1.5, seed=number + 1)
+    lane("Airship", "SM_Airship", course, towers, chance, CITY_CYAN, 3500, 40000, 60000, (2500, 8000), (7000, 16000),
+         addition=library.load_asset(MODELS + "SM_AirshipScreen"), vehicles=1, speed=600, spread=0, size=1.3, seed=seed)
 
 
 def hologram(name, picture, color, speed=0.0):
@@ -386,15 +554,18 @@ def cloud_sea():
     return instance
 
 
-def build_sky():
-    """A low sun over a sea of clouds."""
-    sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 5000), unreal.Rotator(roll=0, pitch=-3.2, yaw=200))
+def build_sky(night):
+    """A low sun over a sea of clouds, or the moon."""
+    sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 5000), unreal.Rotator(roll=0, pitch=-15 if night else -3.2, yaw=193 if night else 200))
     light = sun.light_component
     light.set_mobility(unreal.ComponentMobility.MOVABLE)
-    light.set_editor_property("intensity", 12.0)
+    light.set_editor_property("intensity", 8.0 if night else 12.0)
+    if night:
+        light.set_light_color(unreal.LinearColor(0.5, 0.66, 1.0, 1.0))
     light.set_editor_property("atmosphere_sun_light", True)
     light.set_editor_property("volumetric_scattering_intensity", 2.0)
-    light.set_editor_property("cast_cloud_shadows", True)
+    # The moon is high, so that its cloud shadows would cost more than they show.
+    light.set_editor_property("cast_cloud_shadows", not night)
     # The light shafts come from the fog. The sun's own ones flicker behind moving edges.
     light.set_editor_property("enable_light_shaft_bloom", False)
 
@@ -425,7 +596,8 @@ def build_sky():
     for name, value in (
         ("bloom_intensity", 0.8),
         ("vignette_intensity", 0.35),
-        ("auto_exposure_min_brightness", 0.0),
+        # So that the night stays dark.
+        ("auto_exposure_min_brightness", 1.0 if night else 0.0),
         ("auto_exposure_max_brightness", 8.0),
         ("lumen_final_gather_quality", 2.0),
         ("lumen_reflection_quality", 2.0),
@@ -447,14 +619,25 @@ CITY_CYAN = look("MI_CityCyan", (0, 0, 0), 0.4, glow=(0.05, 0.7, 1.0), strength=
 CITY_MAGENTA = look("MI_CityMagenta", (0, 0, 0), 0.4, glow=(1.0, 0.08, 0.55), strength=12)
 CITY_ORANGE = look("MI_CityOrange", (0, 0, 0), 0.4, glow=(1.0, 0.16, 0.015), strength=12)
 
-if library.does_asset_exist(LEVEL):
-    levels.load_level(LEVEL)
-    actors.destroy_actors([actor for actor in actors.get_all_level_actors() if not isinstance(actor, (unreal.WorldSettings, unreal.Brush))])
-else:
-    levels.new_level(LEVEL)
-build_sky()
-finished = build_course()
-build_city(finished)
-decorate(finished)
-unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-unreal.log("Cloudbreak: %d gates, %d platforms and walls" % (finished.gates, finished.count))
+look("MI_LightRed", (0, 0, 0), 0.4, glow=(1.0, 0.02, 0.015), strength=25)
+look("MI_LightWhite", (0, 0, 0), 0.4, glow=(1.0, 0.85, 0.65), strength=18)
+
+
+def build(name, make, night, seed):
+    if library.does_asset_exist(LEVELS + name):
+        levels.load_level(LEVELS + name)
+        actors.destroy_actors([actor for actor in actors.get_all_level_actors() if not isinstance(actor, (unreal.WorldSettings, unreal.Brush))])
+    else:
+        levels.new_level(LEVELS + name)
+    build_sky(night)
+    course = make()
+    towers = build_city(course, seed)
+    decorate(course)
+    build_life(course, towers, seed)
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    unreal.log("%s: %d gates, %d platforms and walls, %d towers" % (name, course.gates, course.count, len(towers)))
+
+
+for number, (name, make, night) in enumerate((("Cloudbreak", cloudbreak, False), ("Nightfall", nightfall, True))):
+    if len(sys.argv) < 2 or name in sys.argv[1:]:
+        build(name, make, night, 7 + number)

@@ -3,6 +3,7 @@
 #include "BeaconBox/Career.h"
 
 #include "BeaconBoxSubsystem.h"
+#include "Course/Courses.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -13,8 +14,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogCareer, Log, All);
 
 namespace
 {
-	/** For the achievement "in-a-hurry", in seconds. */
+	/** The achievement "in-a-hurry" is for this course and time, in seconds. */
+	const FString HurryCourse(TEXT("cloudbreak"));
 	constexpr float HurryTime = 70;
+	/** The achievement "night-shift" is for a finish on this one. */
+	const FString NightCourse(TEXT("nightfall"));
 	constexpr double CentimetersPerMeter = 100;
 }
 
@@ -56,9 +60,14 @@ void UCareer::Finished(ARunnerState& Runner)
 	{
 		Report.Stats.Add(TEXT("distance"), FMath::RoundToDouble(Robot->TakeDistance() / CentimetersPerMeter));
 	}
-	if (Runner.FinishTime < HurryTime)
+	const FString& Course = Courses::Of(*Runner.GetWorld()).Id;
+	if (Course == HurryCourse && Runner.FinishTime < HurryTime)
 	{
 		Report.Unlock.Add(TEXT("in-a-hurry"));
+	}
+	if (Course == NightCourse)
+	{
+		Report.Unlock.Add(TEXT("night-shift"));
 	}
 	BeaconBox->ReportProgress(Report, FBeaconBoxReportDone::CreateStatic(&UCareer::Reported));
 

@@ -4,12 +4,14 @@
 
 #include "Algo/BinarySearch.h"
 #include "Algo/MinElement.h"
+#include "Course/Obstacles.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Race/Checkpoint.h"
 #include "Race/RaceMode.h"
 #include "Race/RaceState.h"
 #include "Runner/Runner.h"
+#include "Runner/RunnerMovement.h"
 
 namespace
 {
@@ -52,6 +54,14 @@ namespace
 	constexpr double ReplayTurnFrom = -0.1;
 	constexpr double ReplayTurnTo = 0.35;
 	constexpr float ReplayFstop = 1.6f;
+	/** Beside the loop: behind it, to the side, and over its middle, as shares of its radius. */
+	const FVector LoopPlace(-2.1, -1.5, 0.15);
+	/** How much the camera follows the robot instead of looking at the middle. */
+	constexpr double LoopFollow = 0.45;
+	constexpr float LoopView = 78;
+	/** Seconds to get there and back. */
+	constexpr double LoopTurn = 0.55;
+
 	/** The middle of the robot over its axle. */
 	const FVector RobotMiddle(0, 0, 45);
 }
@@ -196,6 +206,32 @@ void ARaceCamera::UpdateViewTargetInternal(FTViewTarget& OutVT, float DeltaTime)
 	{
 		ShowReplay(OutVT.POV);
 	}
+	else
+	{
+		ShowLoop(OutVT.POV, DeltaTime);
+	}
+}
+
+void ARaceCamera::ShowLoop(FMinimalViewInfo& Shot, float DeltaTime)
+{
+	const ARunner* Runner = PCOwner != nullptr ? PCOwner->GetPawn<ARunner>() : nullptr;
+	const bool bRiding = Runner != nullptr && Runner->GetRunnerMovement()->IsLooping();
+	if (bRiding)
+	{
+		Loop = ALoop::Find(*GetWorld(), Runner->GetActorLocation());
+	}
+	LoopShare = FMath::Clamp(LoopShare + (bRiding ? DeltaTime : -DeltaTime) / LoopTurn, 0.0, 1.0);
+	if (LoopShare <= 0 || !Loop.IsValid() || Runner == nullptr)
+	{
+		return;
+	}
+	const FVector Middle = Loop->GetMiddle();
+	const FVector Place = Middle + Loop->GetActorRotation().RotateVector(LoopPlace * Loop->Radius);
+	const FVector Target = FMath::Lerp(Middle, Runner->GetActorLocation(), LoopFollow);
+	const double Share = FMath::SmoothStep(0.0, 1.0, LoopShare);
+	Shot.Location = FMath::Lerp(Shot.Location, Place, Share);
+	Shot.Rotation = FQuat::Slerp(Shot.Rotation.Quaternion(), (Target - Place).ToOrientationQuat(), Share).Rotator();
+	Shot.FOV = FMath::Lerp(Shot.FOV, LoopView, static_cast<float>(Share));
 }
 
 // The flight over the course
@@ -211,7 +247,7 @@ void ARaceCamera::StartFlyover(const ARaceState& Race)
 
 void ARaceCamera::ShowFlyover(FMinimalViewInfo& Shot) const
 {
-	const double Share = FMath::InterpEaseInOut(0.0, 1.0, FMath::Clamp(Age / Duration, 0.0, 1.0), 1.4);
+	const double Share = FMath::InterpEaseInOut(0.0, 1.0, FMath::Clamp(Age / Duration, 0.0, 1.0), 1.4f);
 	const double Distance = Share * FMath::Max(0.0, Path.GetLength() - FlyAhead - FlyStop);
 	Shot.Location = Path.At(Distance) + FVector(0, 0, FlyHeight);
 	Shot.Rotation = (Path.At(Distance + FlyAhead) - Shot.Location).Rotation();

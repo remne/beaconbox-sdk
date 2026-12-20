@@ -20,6 +20,12 @@
       "writer": "client"
     },
     {
+      "apiName": "night-shift",
+      "name": "Night shift",
+      "description": "Finish Nightfall.",
+      "writer": "client"
+    },
+    {
       "apiName": "marathon",
       "name": "Marathon",
       "description": "Roll 42,195 meters.",
@@ -83,6 +89,14 @@
     {
       "apiName": "cloudbreak",
       "name": "Cloudbreak",
+      "order": "ascending",
+      "format": "milliseconds",
+      "rule": "keepBest",
+      "writer": "client"
+    },
+    {
+      "apiName": "nightfall",
+      "name": "Nightfall",
       "order": "ascending",
       "format": "milliseconds",
       "rule": "keepBest",

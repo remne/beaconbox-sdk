@@ -3,13 +3,16 @@
 #include "Runner/RunnerMovement.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Course/Obstacles.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 
 namespace
 {
-	/** The one custom movement mode. */
+	/** The custom movement modes. */
 	constexpr uint8 WallRunMode = 1;
+	constexpr uint8 LoopMode = 2;
 	/** A wall's normal points sideways; this much up or down is fine. */
 	constexpr double WallSteepness = 0.25;
 	constexpr float WallProbeRadius = 20;
@@ -18,6 +21,15 @@ namespace
 	/** A wall-run starts with some lift, however the runner arrives, so that it stays nearly level. */
 	constexpr double WallLiftLeast = 200;
 	constexpr double WallLiftMost = 350;
+	/** A loop begins and ends this far from its lowest point, in radians, so that the two can be told apart. */
+	constexpr double LoopMargin = 0.02;
+	/** How fast a runner beside the track is led onto it. */
+	constexpr double LoopFunnelSpeed = 5;
+	constexpr float LoopPause = 1;
+	/** How much speed is left after a laser. */
+	constexpr double StumbleKeeps = 0.25;
+	/** Nobody is hit twice by the same arm. */
+	constexpr float StumblePause = 1.2f;
 }
 
 /** A move with the runner's own input and timers. */
@@ -39,7 +51,7 @@ public:
 	virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* Character, float MaxDelta) const override
 	{
 		const FRunnerMove& Other = static_cast<const FRunnerMove&>(*NewMove);
-		const auto IsPlain = [](const FRunnerMove& Move) { return !Move.bDash && Move.Timers.DashLeft <= 0 && Move.Timers.WallLeft <= 0; };
+		const auto IsPlain = [](const FRunnerMove& Move) { return !Move.bDash && Move.Timers.DashLeft <= 0 && Move.Timers.WallLeft <= 0 && Move.Timers.BoostLeft <= 0 && Move.Timers.StumbleLeft <= 0; };
 		return IsPlain(*this) && IsPlain(Other) && FSavedMove_Character::CanCombineWith(NewMove, Character, MaxDelta);
 	}
 
@@ -106,7 +118,11 @@ void URunnerMovement::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 	Timers.DashLeft = FMath::Max(0.f, Timers.DashLeft - DeltaSeconds);
 	Timers.DashWait = FMath::Max(0.f, Timers.DashWait - DeltaSeconds);
 	Timers.WallWait = FMath::Max(0.f, Timers.WallWait - DeltaSeconds);
-	if (bWantsDash && Timers.DashWait <= 0 && MovementMode != MOVE_None)
+	Timers.BoostLeft = FMath::Max(0.f, Timers.BoostLeft - DeltaSeconds);
+	Timers.StumbleLeft = FMath::Max(0.f, Timers.StumbleLeft - DeltaSeconds);
+	Timers.StumbleWait = FMath::Max(0.f, Timers.StumbleWait - DeltaSeconds);
+	Timers.LoopWait = FMath::Max(0.f, Timers.LoopWait - DeltaSeconds);
+	if (bWantsDash && Timers.DashWait <= 0 && MovementMode != MOVE_None && !IsLooping())
 	{
 		if (IsWallRunning())
 		{
@@ -120,11 +136,111 @@ void URunnerMovement::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 		Velocity.Z = FMath::Max(Velocity.Z, 0.0);
 	}
 	bWantsDash = false;
+	// A move that is replayed felt the course before. What it felt is in its timers.
+	if (!CharacterOwner->bClientUpdating)
+	{
+		FeelCourse();
+	}
 }
 
 float URunnerMovement::GetMaxSpeed() const
 {
-	return IsDashing() ? DashSpeed : IsWallRunning() ? WallRunSpeed : Super::GetMaxSpeed();
+	return IsDashing() ? DashSpeed : IsStumbling() ? StumbleSpeed : IsBoosting() ? BoostSpeed : IsWallRunning() ? WallRunSpeed : Super::GetMaxSpeed();
+}
+
+void URunnerMovement::FeelCourse()
+{
+	if (UpdatedComponent == nullptr || MovementMode == MOVE_None || IsLooping())
+	{
+		return;
+	}
+	const UCapsuleComponent& Capsule = *CharacterOwner->GetCapsuleComponent();
+	const FVector Middle = UpdatedComponent->GetComponentLocation();
+	const FVector Foot = Middle - FVector(0, 0, Capsule.GetScaledCapsuleHalfHeight());
+	// A dash goes through the light.
+	if (Timers.StumbleWait <= 0 && !IsDashing())
+	{
+		for (TActorIterator<ALaserBar> Bar(GetWorld()); Bar; ++Bar)
+		{
+			if (Bar->Hits(Middle, Capsule.GetScaledCapsuleRadius(), Capsule.GetScaledCapsuleHalfHeight()))
+			{
+				Timers.StumbleLeft = StumbleTime;
+				Timers.StumbleWait = StumblePause;
+				Timers.BoostLeft = 0;
+				Velocity.X *= StumbleKeeps;
+				Velocity.Y *= StumbleKeeps;
+				break;
+			}
+		}
+	}
+	if (IsMovingOnGround())
+	{
+		for (TActorIterator<ABoostPad> Pad(GetWorld()); Pad; ++Pad)
+		{
+			if (Pad->Carries(Foot))
+			{
+				Timers.BoostLeft = BoostTime;
+				Timers.StumbleLeft = 0;
+				Velocity = Pad->GetActorForwardVector() * BoostSpeed;
+				break;
+			}
+		}
+	}
+	if (Timers.LoopWait <= 0)
+	{
+		for (TActorIterator<ALoop> Loop(GetWorld()); Loop; ++Loop)
+		{
+			if (Loop->Takes(Foot, Velocity))
+			{
+				StartLoop(**Loop);
+				break;
+			}
+		}
+	}
+}
+
+void URunnerMovement::StartLoop(const ALoop& Loop)
+{
+	Timers.DashLeft = 0;
+	Timers.StumbleLeft = 0;
+	SetMovementMode(MOVE_Custom, LoopMode);
+	Velocity = Loop.GetActorForwardVector() * LoopSpeed;
+}
+
+bool URunnerMovement::IsLooping() const
+{
+	return MovementMode == MOVE_Custom && CustomMovementMode == LoopMode;
+}
+
+void URunnerMovement::MoveOnLoop(float DeltaTime, int32 Iterations)
+{
+	const FVector From = UpdatedComponent->GetComponentLocation();
+	const ALoop* Loop = ALoop::Find(*GetWorld(), From);
+	if (Loop == nullptr)
+	{
+		SetMovementMode(MOVE_Falling);
+		StartNewPhysics(DeltaTime, Iterations);
+		return;
+	}
+	const double Last = UE_DOUBLE_TWO_PI - LoopMargin;
+	const double Angle = FMath::Min(FMath::Max(Loop->AngleAt(From), LoopMargin) + LoopSpeed * DeltaTime / Loop->Radius, Last);
+
+	const double Most = Loop->Width / 2 - CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const double Steer = FVector::DotProduct(Acceleration.GetSafeNormal2D(), Loop->GetActorRightVector());
+	double Side = Loop->SideAt(From) + Steer * LoopSideSpeed * DeltaTime;
+	Side = FMath::FInterpTo(Side, FMath::Clamp(Side, -Most, Most), static_cast<double>(DeltaTime), LoopFunnelSpeed);
+
+	// The capsule stays upright. Its middle is as far over the track as over a floor.
+	const double Up = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + MIN_FLOOR_DIST;
+	MoveUpdatedComponent(Loop->PlaceAt(Angle, Side, Up) - From, Loop->GetActorQuat(), false);
+	Velocity = Loop->WayAt(Angle) * LoopSpeed;
+	if (Angle >= Last)
+	{
+		Timers.BoostLeft = BoostTime;
+		Timers.LoopWait = LoopPause;
+		Velocity = Loop->GetActorForwardVector() * BoostSpeed;
+		SetMovementMode(MOVE_Falling);
+	}
 }
 
 float URunnerMovement::GetGravityZ() const
@@ -211,10 +327,22 @@ void URunnerMovement::PhysFalling(float DeltaTime, int32 Iterations)
 
 void URunnerMovement::PhysCustom(float DeltaTime, int32 Iterations)
 {
-	if (DeltaTime < MIN_TICK_TIME || !IsWallRunning())
+	if (DeltaTime < MIN_TICK_TIME)
 	{
 		return;
 	}
+	if (IsWallRunning())
+	{
+		MoveOnWall(DeltaTime, Iterations);
+	}
+	else if (IsLooping())
+	{
+		MoveOnLoop(DeltaTime, Iterations);
+	}
+}
+
+void URunnerMovement::MoveOnWall(float DeltaTime, int32 Iterations)
+{
 	Timers.WallLeft -= DeltaTime;
 	FHitResult Wall;
 	if (Timers.WallLeft <= 0 || Acceleration.IsNearlyZero() || !FindWall(Wall))

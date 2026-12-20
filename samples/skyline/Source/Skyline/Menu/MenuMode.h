@@ -9,6 +9,7 @@
 #include "MenuMode.generated.h"
 
 class SWidget;
+struct FCourse;
 
 /** The menu, with the course behind it. */
 UCLASS()
@@ -22,7 +23,7 @@ public:
 	/** Leaves the race, or a server, for the menu. */
 	static void Open(const UObject& Context);
 	/** Starts a race alone. */
-	static void StartRace(const UObject& Context);
+	static void StartRace(const UObject& Context, const FCourse& Course);
 };
 
 /** Somebody in the menu: has the mouse and no robot. */

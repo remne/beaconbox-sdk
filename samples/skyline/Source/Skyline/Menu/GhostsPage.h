@@ -8,6 +8,7 @@ class SScrollBox;
 class UGameInstance;
 class UGhostSaves;
 class ULook;
+struct FCourse;
 struct FSavedGhost;
 
 /** The saved runs: which one to race against, and which one to delete. */
@@ -22,9 +23,11 @@ public:
 
 private:
 	void Show();
+	void ShowCourse(const FCourse& NewCourse);
 	TSharedRef<SWidget> MakeRow(const FSavedGhost& Ghost);
 
 	TWeakObjectPtr<UGhostSaves> Ghosts;
+	const FCourse* Course = nullptr;
 	const ULook* Look = nullptr;
 	TSharedPtr<SScrollBox> Rows;
 	FDelegateHandle Changed;

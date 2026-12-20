@@ -1,5 +1,8 @@
 # Copyright Remne Technologies AB.
-"""Imports Sounds/*.wav into /Game/Sounds. The files are made by Tools/sounds.py."""
+"""Imports the Sounds/*.wav that are not in /Game/Sounds yet. The files are made by Tools/sounds.py.
+
+To import a changed sound again, delete its .uasset while the editor is closed.
+"""
 
 import glob
 import os
@@ -11,6 +14,9 @@ library = unreal.EditorAssetLibrary
 done = []
 for file in sorted(glob.glob(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + "Sounds/*.wav")):
     name = os.path.splitext(os.path.basename(file))[0]
+    # The editor crashes when it replaces a sound that is in use.
+    if library.does_asset_exist("/Game/Sounds/" + name):
+        continue
     task = unreal.AssetImportTask()
     task.filename = file
     task.destination_path = "/Game/Sounds"

@@ -58,6 +58,8 @@ private:
 	void ShowColor();
 	/** Leans, tilts and spins the robot with its movement. */
 	void PoseRobot(float DeltaSeconds);
+	/** Turns it with the track of a loop. False if it is in none. */
+	bool PoseInLoop(float DeltaSeconds);
 	/** Pulls back and widens with speed, leans on walls, dips on landing. */
 	void MoveCamera(float DeltaSeconds);
 

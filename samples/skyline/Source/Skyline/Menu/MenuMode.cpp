@@ -2,6 +2,7 @@
 
 #include "Menu/MenuMode.h"
 
+#include "Course/Courses.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -10,7 +11,6 @@
 
 namespace
 {
-	const FName Course(TEXT("/Game/Courses/Cloudbreak"));
 	/** In cm/s and cm. */
 	constexpr double FlySpeed = 900;
 	constexpr double FlyHeight = 900;
@@ -28,12 +28,12 @@ AMenuMode::AMenuMode()
 void AMenuMode::Open(const UObject& Context)
 {
 	// The names after game= are in DefaultEngine.ini.
-	UGameplayStatics::OpenLevel(&Context, Course, true, TEXT("game=Menu"));
+	UGameplayStatics::OpenLevel(&Context, Courses::All()[0].Map, true, TEXT("game=Menu"));
 }
 
-void AMenuMode::StartRace(const UObject& Context)
+void AMenuMode::StartRace(const UObject& Context, const FCourse& Course)
 {
-	UGameplayStatics::OpenLevel(&Context, Course, true, TEXT("game=Race"));
+	UGameplayStatics::OpenLevel(&Context, Course.Map, true, TEXT("game=Race"));
 }
 
 AMenuPlayer::AMenuPlayer()

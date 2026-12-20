@@ -3,7 +3,9 @@
 #include "Menu/LeaderboardPage.h"
 
 #include "BeaconBox/Leaderboard.h"
+#include "Course/Courses.h"
 #include "Engine/GameInstance.h"
+#include "Menu/CoursesPage.h"
 #include "UI/Parts.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -25,6 +27,7 @@ void SLeaderboardPage::Construct(const FArguments& Arguments, const UGameInstanc
 	ChildSlot
 	[
 		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[ SNew(SCourseTabs, *Look).OnChosen(this, &SLeaderboardPage::ShowCourse) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)
 		[
 			SNew(SHorizontalBox)
@@ -38,7 +41,12 @@ void SLeaderboardPage::Construct(const FArguments& Arguments, const UGameInstanc
 		+ SVerticalBox::Slot().FillHeight(1)[ SAssignNew(Rows, SScrollBox) ]
 	];
 	Changed = Board->OnChanged.AddSP(this, &SLeaderboardPage::Show);
-	Board->Show(EBeaconBoxLeaderboardRange::Top);
+	ShowCourse(Courses::All()[0]);
+}
+
+void SLeaderboardPage::ShowCourse(const FCourse& Course)
+{
+	Board->Show(Course, EBeaconBoxLeaderboardRange::Top);
 }
 
 SLeaderboardPage::~SLeaderboardPage()
@@ -53,13 +61,13 @@ TSharedRef<SWidget> SLeaderboardPage::MakeRangeButton(const FText& Text, EBeacon
 {
 	return SNew(SMenuButton, *Look).Height(TabText).Text(Text)
 		.IsChosen_Lambda([this, Range] { return Board.IsValid() && Board->GetRange() == Range; })
-		.OnPressed_Lambda([this, Range] { Board->Show(Range); });
+		.OnPressed_Lambda([this, Range] { Board->Show(Board->GetCourse(), Range); });
 }
 
 TSharedRef<SWidget> SLeaderboardPage::MakePageButton(const FText& Text, int32 Step)
 {
 	const TSharedRef<SMenuButton> Button = SNew(SMenuButton, *Look).Height(TabText).Text(Text)
-		.OnPressed_Lambda([this, Step] { Board->Show(Board->GetRange(), Board->GetPage() + Step); });
+		.OnPressed_Lambda([this, Step] { Board->Show(Board->GetCourse(), Board->GetRange(), Board->GetPage() + Step); });
 	Button->SetVisibility(TAttribute<EVisibility>::CreateLambda([this, Step]
 	{
 		const bool bThere = Board.IsValid() && (Step > 0 ? Board->HasNextPage() : Board->GetPage() > 0);

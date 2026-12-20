@@ -3,6 +3,7 @@
 #include "BeaconBox/Leaderboard.h"
 
 #include "BeaconBoxSubsystem.h"
+#include "Course/Courses.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "Race/RaceState.h"
@@ -11,8 +12,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogLeaderboard, Log, All);
 
 namespace
 {
-	/** From progression.json. Scores are milliseconds, fewer are better. */
-	const FString Board(TEXT("cloudbreak"));
+	// progression.json has a leaderboard for each course, with its ID as the name. Scores are milliseconds, fewer are better.
 	constexpr double MillisecondsPerSecond = 1000;
 	/** BeaconBox sends this many places at once. */
 	constexpr int32 PlacesPerPage = 50;
@@ -21,6 +21,7 @@ namespace
 void ULeaderboard::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	Course = &Courses::All()[0];
 	ARunnerState::OnFinished.AddUObject(this, &ULeaderboard::Finished);
 }
 
@@ -38,20 +39,21 @@ void ULeaderboard::Finished(ARunnerState& Runner)
 		return;
 	}
 	const int64 Score = FMath::RoundToInt64(Runner.FinishTime * MillisecondsPerSecond);
-	UBeaconBoxSubsystem::Get()->SubmitScore(Board, Score, FBeaconBoxReportDone::CreateLambda([Score](const FBeaconBoxResult& Result, const FBeaconBoxReported&)
+	UBeaconBoxSubsystem::Get()->SubmitScore(Courses::Of(*Runner.GetWorld()).Id, Score, FBeaconBoxReportDone::CreateLambda([Score](const FBeaconBoxResult& Result, const FBeaconBoxReported&)
 	{
 		UE_LOG(LogLeaderboard, Log, TEXT("Time of %lld ms: %s"), Score, Result.IsOk() ? TEXT("submitted") : *Result.Message);
 	}));
 }
 
-void ULeaderboard::Show(EBeaconBoxLeaderboardRange NewRange, int32 NewPage)
+void ULeaderboard::Show(const FCourse& NewCourse, EBeaconBoxLeaderboardRange NewRange, int32 NewPage)
 {
+	Course = &NewCourse;
 	Range = NewRange;
 	Page = NewPage;
-	UBeaconBoxSubsystem::Get()->GetLeaderboard(Board, Range, Page, FBeaconBoxPlacesRead::CreateWeakLambda(this, [this, NewRange, NewPage](const FBeaconBoxResult& Result, const FBeaconBoxPlaces& Found)
+	UBeaconBoxSubsystem::Get()->GetLeaderboard(Course->Id, Range, Page, FBeaconBoxPlacesRead::CreateWeakLambda(this, [this, Asked = Course, NewRange, NewPage](const FBeaconBoxResult& Result, const FBeaconBoxPlaces& Found)
 	{
 		// The player may have asked for something else meanwhile.
-		if (NewRange == Range && NewPage == Page)
+		if (Asked == Course && NewRange == Range && NewPage == Page)
 		{
 			Problem = Result.Message;
 			Places = Found;

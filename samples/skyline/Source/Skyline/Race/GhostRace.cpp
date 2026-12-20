@@ -3,6 +3,7 @@
 #include "Race/GhostRace.h"
 
 #include "BeaconBox/GhostSaves.h"
+#include "Course/Courses.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -67,7 +68,7 @@ void UGhostRace::Record(const ARunner& Runner, double Time)
 
 void UGhostRace::ShowRival(const ARaceState& Race, float DeltaTime)
 {
-	const FGhost* Ghost = GetWorld()->GetGameInstance()->GetSubsystem<UGhostSaves>()->GetRival();
+	const FGhost* Ghost = GetWorld()->GetGameInstance()->GetSubsystem<UGhostSaves>()->GetRival(Courses::Of(*GetWorld()));
 	if (Ghost == nullptr || Race.GetRaceTime() > Ghost->FinishTime)
 	{
 		HideRival();

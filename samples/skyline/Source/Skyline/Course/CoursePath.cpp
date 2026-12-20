@@ -26,7 +26,10 @@ bool FCoursePath::Find(UWorld& World)
 	TArray<const ACoursePiece*> Pieces;
 	for (TActorIterator<ACoursePiece> Piece(&World); Piece; ++Piece)
 	{
-		Pieces.Add(*Piece);
+		if (!Piece->bBesideTheWay)
+		{
+			Pieces.Add(*Piece);
+		}
 	}
 	// Each piece begins near the end of the one before.
 	FVector End = Start->GetActorLocation();

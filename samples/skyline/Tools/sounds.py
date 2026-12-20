@@ -90,6 +90,16 @@ def effects():
     save("S_Button", np.sin(2 * np.pi * 1200 * t) * swell(t, 0.002, 0.02), 0.4)
 
 
+def course_effects():
+    """Boost pads and lasers."""
+    t = time(1.0)
+    save("S_Boost", np.sin(glide(t, 120, 620, 0.35)) * swell(t, 0.04, 0.35) + 0.5 * np.sin(glide(t, 180, 930, 0.35)) * swell(t, 0.04, 0.3) + 0.5 * noise(1.0, 600, 6000) * swell(t, 0.05, 0.25), 0.7)
+    t = time(0.6)
+    crackle = (chance.random(len(t)) > 0.985) * chance.normal(size=len(t))
+    buzz = np.sign(np.sin(2 * np.pi * 95 * t)) * (0.6 + 0.4 * np.sin(2 * np.pi * 31 * t))
+    save("S_Zap", (0.6 * band(buzz, 80, 4000) + 1.2 * band(crackle, 1500, 9000) + 0.5 * noise(0.6, 2000, 9000)) * swell(t, 0.003, 0.16), 0.7)
+
+
 def saw(t, pitch, bright):
     """A saw without the harsh upper parts."""
     parts = [part for part in range(1, 40) if pitch * part < bright * 4 and pitch * part < RATE / 2.2]
@@ -153,3 +163,5 @@ def music():
 os.makedirs(OUT, exist_ok=True)
 effects()
 music()
+# Last, so that the others keep their chance.
+course_effects()

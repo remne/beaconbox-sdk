@@ -8,6 +8,7 @@
 #include "Engine/Texture2D.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Menu/CareerPage.h"
+#include "Menu/CoursesPage.h"
 #include "Menu/FriendsPage.h"
 #include "Menu/GhostsPage.h"
 #include "Menu/JoinNotice.h"
@@ -37,13 +38,7 @@ void SMenuScreen::Construct(const FArguments& Arguments, AMenuPlayer& InPlayer)
 	UJoining& Joining = *Game.GetSubsystem<UJoining>();
 
 	SOverlay& Layers = Build(ULook::Get(InPlayer), LOCTEXT("Title", "SKYLINE"), LOCTEXT("Below", "RACE ABOVE THE CLOUDS"));
-	AddButton(LOCTEXT("RaceAlone", "RACE ALONE"), [this]
-	{
-		if (Player.IsValid())
-		{
-			AMenuMode::StartRace(*Player);
-		}
-	});
+	AddPage(LOCTEXT("RaceAlone", "RACE ALONE"), [this, &InPlayer] { return SNew(SCoursesPage, InPlayer, *Look); });
 	AddPage(LOCTEXT("Servers", "SERVERS"), [this, &Game] { return SNew(SServersPage, Game, *Look); });
 	AddPage(LOCTEXT("Friends", "FRIENDS"), [this, &Game] { return SNew(SFriendsPage, Game, *Look); });
 	AddPage(LOCTEXT("Leaderboard", "LEADERBOARD"), [this, &Game] { return SNew(SLeaderboardPage, Game, *Look); });

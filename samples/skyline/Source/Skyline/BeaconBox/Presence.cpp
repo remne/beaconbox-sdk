@@ -3,6 +3,7 @@
 #include "BeaconBox/Presence.h"
 
 #include "BeaconBoxSubsystem.h"
+#include "Course/Courses.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -57,7 +58,7 @@ FString UPresence::Describe() const
 	{
 		return FString();
 	}
-	const FString Course = UWorld::RemovePIEPrefix(World->GetMapName());
+	const FString& Course = Courses::Of(*World).Name;
 	const TArray<ARunnerState*> Ranking = Race->GetRanking();
 	const bool bOnTheWay = Race->GetPhase() == ERacePhase::Racing && !Me->HasFinished();
 	if (Ranking.Num() < 2)

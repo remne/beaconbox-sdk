@@ -3,6 +3,7 @@
 #include "Race/RaceHud.h"
 
 #include "CanvasItem.h"
+#include "Course/Courses.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
@@ -160,7 +161,7 @@ void ARaceHud::DrawProgress(const ARaceState& Race, ARunnerState& Me)
 void ARaceHud::DrawSpeed(const ARunner& Runner)
 {
 	const URunnerMovement& Movement = *Runner.GetRunnerMovement();
-	ShownSpeed = FMath::FInterpTo(ShownSpeed, static_cast<float>(Runner.GetVelocity().Size2D() * KmhPerSpeed), RenderDelta, 14);
+	ShownSpeed = FMath::FInterpTo(ShownSpeed, static_cast<float>(Movement.GetRollSpeed() * KmhPerSpeed), RenderDelta, 14);
 	const float Right = Wide - Margin;
 	const FLinearColor Color = FMath::Lerp(Bright, Accent, Movement.IsDashing() ? 1.f : 0.f);
 	Write(FString::FromInt(FMath::RoundToInt32(ShownSpeed)), Right - 84, 942, { .Font = Display, .Height = 116, .Color = Color, .Anchor = 1, .bSteadyDigits = true });
@@ -187,7 +188,7 @@ void ARaceHud::DrawBars()
 void ARaceHud::DrawTitle()
 {
 	DrawBars();
-	const FString Course = UWorld::RemovePIEPrefix(GetWorld()->GetMapName()).ToUpper();
+	const FString Course = Courses::Of(*GetWorld()).Name.ToUpper();
 	Fill(Panel, Margin, 770, 740, 180);
 	Fill(Accent, Margin, 770, 8, 180);
 	Write(Course, Margin + 36, 838, { .Font = Display, .Height = 104 });

@@ -8,6 +8,7 @@ class SScrollBox;
 class UGameInstance;
 class ULeaderboard;
 class ULook;
+struct FCourse;
 enum class EBeaconBoxLeaderboardRange : uint8;
 struct FBeaconBoxPlace;
 
@@ -23,6 +24,7 @@ public:
 
 private:
 	void Show();
+	void ShowCourse(const FCourse& Course);
 	TSharedRef<SWidget> MakeRangeButton(const FText& Text, EBeaconBoxLeaderboardRange Range);
 	TSharedRef<SWidget> MakePageButton(const FText& Text, int32 Step);
 	TSharedRef<SWidget> MakeRow(const FBeaconBoxPlace& Place);

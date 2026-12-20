@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Course/Obstacles.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -205,7 +206,7 @@ double ARunner::TakeDistance()
 void ARunner::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	Distance += GetVelocity().Size2D() * DeltaSeconds;
+	Distance += GetRunnerMovement()->GetRollSpeed() * DeltaSeconds;
 	if (GetNetMode() == NM_DedicatedServer || DeltaSeconds <= 0)
 	{
 		return;
@@ -233,6 +234,10 @@ void ARunner::ShowColor()
 
 void ARunner::PoseRobot(float DeltaSeconds)
 {
+	if (PoseInLoop(DeltaSeconds))
+	{
+		return;
+	}
 	const FVector Velocity = GetVelocity();
 	const FVector Push = GetActorRotation().UnrotateVector((Velocity - LastVelocity) / DeltaSeconds);
 	LastVelocity = Velocity;
@@ -256,10 +261,32 @@ void ARunner::PoseRobot(float DeltaSeconds)
 	Robot->SetDashing(GetRunnerMovement()->IsDashing());
 }
 
+bool ARunner::PoseInLoop(float DeltaSeconds)
+{
+	const ALoop* Loop = GetRunnerMovement()->IsLooping() ? ALoop::Find(*GetWorld(), GetActorLocation()) : nullptr;
+	if (Loop == nullptr)
+	{
+		Robot->SetRelativeLocation(FVector(0, 0, -CapsuleHalfHeight + URobot::Radius - FloorGap));
+		return false;
+	}
+	// The capsule stays upright, and the robot turns around its middle.
+	const double Angle = Loop->AngleAt(GetActorLocation());
+	const FRotator Turn(FMath::RadiansToDegrees(Angle), 0, 0);
+	Robot->SetRelativeLocationAndRotation(Turn.RotateVector(FVector(0, 0, -CapsuleHalfHeight + URobot::Radius - FloorGap)), Turn);
+	WheelAngle = FMath::Fmod(WheelAngle + static_cast<float>(GetVelocity().Size()) * DeltaSeconds / URobot::Radius, UE_TWO_PI);
+	Robot->SetWheel(WheelAngle);
+	Robot->SetHead(FRotator::ZeroRotator);
+	Robot->SetDashing(true);
+	Lean = 0;
+	Tilt = 0;
+	LastVelocity = GetVelocity();
+	return true;
+}
+
 void ARunner::MoveCamera(float DeltaSeconds)
 {
 	const URunnerMovement* Movement = GetRunnerMovement();
-	const float Speed = FMath::Clamp(static_cast<float>(GetVelocity().Size2D()) / Movement->DashSpeed, 0.f, 1.f);
+	const float Speed = FMath::Clamp(static_cast<float>(Movement->GetRollSpeed()) / Movement->DashSpeed, 0.f, 1.f);
 	DipSpeed += (-DipStiffness * Dip - DipDamping * DipSpeed) * DeltaSeconds;
 	Dip += DipSpeed * DeltaSeconds;
 	CameraArm->TargetArmLength = FMath::FInterpTo(CameraArm->TargetArmLength, FMath::Lerp(ArmNear, ArmFar, Speed), DeltaSeconds, 4);

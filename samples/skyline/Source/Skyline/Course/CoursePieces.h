@@ -28,10 +28,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Course")
 	TObjectPtr<UMaterialInterface> Light;
 
+	/** Beside the way that cameras fly along, such as a shortcut. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Course")
+	bool bBesideTheWay = false;
+
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 protected:
 	virtual void Build() {}
+	/** For pieces that move or change. Only in a constructor. */
+	void MakeMovable();
+	UBoxComponent& GetSolid() const { return *Solid; }
+	const TArray<TObjectPtr<UInstancedStaticMeshComponent>>& GetModels() const { return Models; }
 
 	UInstancedStaticMeshComponent* AddModels(const TCHAR* Name, UStaticMesh* Mesh);
 	/** The box to touch, from its middle and its full size. */
