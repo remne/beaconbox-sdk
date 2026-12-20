@@ -11,7 +11,7 @@ Your game keeps its own networking. BeaconBox carries no gameplay traffic.
 | [`godot/addons/beaconbox`](godot/addons/beaconbox) | The add-on for Godot 4.7 and later |
 | [`unreal/BeaconBox`](unreal/BeaconBox) | The plugin for Unreal Engine 5.9 |
 | [`c`](c) | The C header and the libraries, for any other engine |
-| [`docs`](docs/README.md) | How everything works, for Godot and C |
+| [`docs`](docs/README.md) | How everything works, for Godot, Unreal Engine and C |
 | [`samples/beacon-rush`](samples/beacon-rush/README.md) | A complete multiplayer game in Godot, with its dedicated server |
 | [`samples/skyline`](samples/skyline/README.md) | A complete multiplayer game in Unreal Engine, with its dedicated server |
 | [`changelog`](CHANGELOG.md) | What changed in each version |
@@ -20,15 +20,16 @@ Your game keeps its own networking. BeaconBox carries no gameplay traffic.
 
 ## Get it
 
-Each version is a tag, such as `v0.1.0`. Download it from the tags page, or clone it:
+Each version is a tag, such as `v0.2.0`. Download it from the tags page, or clone it:
 
 ```
-git clone --branch v0.1.0 https://github.com/remne/beaconbox-sdk.git
+git clone --branch v0.2.0 https://github.com/remne/beaconbox-sdk.git
 ```
 
 Use a tagged version in your game: the `main` branch may hold changes to the sample that come after it.
 
 - **Godot:** copy `godot/addons/beaconbox` into your project and continue with [Godot](docs/godot.md).
+- **Unreal Engine:** copy `unreal/BeaconBox` into your project's `Plugins` folder and continue with [Unreal Engine](docs/unreal.md).
 - **Other engines:** use the header and the library in `c` and continue with [the C interface](docs/c-api.md).
 
 ## Before you start
