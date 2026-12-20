@@ -1,0 +1,68 @@
+// Copyright Remne Technologies AB.
+
+#pragma once
+
+#include "GameFramework/HUD.h"
+#include "RaceHud.generated.h"
+
+class ARaceState;
+class ARunner;
+class ARunnerState;
+class UFont;
+class UFontFace;
+
+/** Time, place, gates, speed, the countdown and the results. */
+UCLASS()
+class SKYLINE_API ARaceHud : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	ARaceHud();
+
+	virtual void DrawHUD() override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	/** How a text is drawn. Sizes and places are for a screen 1080 high. */
+	struct FStyle
+	{
+		const UFont* Font = nullptr;
+		float Height = 30;
+		FLinearColor Color = FLinearColor::White;
+		/** 0 puts the left end at X, 0.5 the middle, 1 the right end. */
+		float Anchor = 0;
+		/** Digits of the same width, so that running numbers stand still. */
+		bool bSteadyDigits = false;
+		/** Grows the text around its middle, for animations. */
+		float Zoom = 1;
+	};
+
+	/** Draws a text and returns its width. Y is its middle. */
+	float Write(const FString& Text, float X, float Y, const FStyle& Style);
+	void Fill(const FLinearColor& Color, float X, float Y, float Width, float Height);
+
+	void DrawProgress(const ARaceState& Race, ARunnerState& Me);
+	void DrawSpeed(const ARunner& Runner);
+	void DrawPhase(const ARaceState& Race, const ARunnerState& Me);
+	void DrawResults(const ARaceState& Race, const ARunnerState& Me);
+
+	UPROPERTY()
+	TObjectPtr<UFontFace> DisplayFace;
+	UPROPERTY()
+	TObjectPtr<UFontFace> LabelFace;
+	/** Large numbers and headings. */
+	UPROPERTY()
+	TObjectPtr<UFont> Display;
+	/** Labels and names. */
+	UPROPERTY()
+	TObjectPtr<UFont> Label;
+
+	/** Pixels of the screen for one of the layout. */
+	float Unit = 1;
+	float Wide = 1920;
+	/** The speed as shown, which follows the real one softly. */
+	float ShownSpeed = 0;
+};

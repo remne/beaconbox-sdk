@@ -1,0 +1,97 @@
+// Copyright Remne Technologies AB.
+
+#pragma once
+
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "RaceState.generated.h"
+
+class ACheckpoint;
+
+UENUM()
+enum class ERacePhase : uint8
+{
+	/** Runners arrive and may look around. */
+	Gathering,
+	/** Everybody waits on the start. */
+	Countdown,
+	Racing,
+	/** Results, until the next race. */
+	Results
+};
+
+/** How far a runner is. */
+UCLASS()
+class SKYLINE_API ARunnerState : public APlayerState
+{
+	GENERATED_BODY()
+
+public:
+	/** The last checkpoint passed; 0 is the start. */
+	UPROPERTY(Replicated)
+	int32 Checkpoint = 0;
+
+	UPROPERTY(Replicated)
+	int32 Falls = 0;
+
+	/** Race time in seconds, or 0 while the runner is on the way. */
+	UPROPERTY(Replicated)
+	float FinishTime = 0;
+
+	/** Which of the colors the runner has; no two have the same. */
+	UPROPERTY(Replicated)
+	int32 ColorNumber = 0;
+
+	FLinearColor GetColor() const;
+	bool HasFinished() const { return FinishTime > 0; }
+	void StartOver();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+};
+
+/** The race as every player sees it. */
+UCLASS()
+class SKYLINE_API ARaceState : public AGameStateBase
+{
+	GENERATED_BODY()
+
+public:
+	ERacePhase GetPhase() const { return Phase; }
+	/** Server time at which the phase ends, or 0 for no end. */
+	double GetPhaseEnd() const { return PhaseEnd; }
+	/** Seconds since the start, 0 before it. */
+	double GetRaceTime() const;
+
+	/** Server only. */
+	void SetPhase(ERacePhase NewPhase, double NewPhaseEnd);
+	/** The phase ends at this time at the latest. Server only. */
+	void LimitPhase(double End) { PhaseEnd = End; }
+
+	/** The gates in their order. */
+	const TArray<TObjectPtr<ACheckpoint>>& GetCheckpoints() const { return Checkpoints; }
+	/** The runners, the leader first. */
+	TArray<ARunnerState*> GetRanking() const;
+
+	DECLARE_EVENT_OneParam(ARaceState, FPhaseChanged, ERacePhase);
+	/** On the server and on every client. */
+	FPhaseChanged OnPhaseChanged;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UFUNCTION()
+	void OnRep_Phase();
+
+	UPROPERTY(ReplicatedUsing = OnRep_Phase)
+	ERacePhase Phase = ERacePhase::Gathering;
+	UPROPERTY(Replicated)
+	double PhaseEnd = 0;
+	UPROPERTY(Replicated)
+	double StartedAt = 0;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ACheckpoint>> Checkpoints;
+};
