@@ -1,0 +1,92 @@
+{
+  "achievements": [
+    {
+      "apiName": "warm-up",
+      "name": "Warm-up",
+      "description": "Finish a practice round against bots.",
+      "writer": "client"
+    },
+    {
+      "apiName": "first-beacon",
+      "name": "Let there be light",
+      "description": "Claim a beacon on a server.",
+      "goal": { "stat": "beacons", "threshold": 1 },
+      "writer": "server"
+    },
+    {
+      "apiName": "first-win",
+      "name": "Brightest",
+      "description": "Win a round on a server.",
+      "goal": { "stat": "wins", "threshold": 1 },
+      "writer": "server"
+    },
+    {
+      "apiName": "ten-wins",
+      "name": "Harbor master",
+      "description": "Win ten rounds.",
+      "goal": { "stat": "wins", "threshold": 10 },
+      "writer": "server"
+    },
+    {
+      "apiName": "hundred-beacons",
+      "name": "Lamplighter",
+      "description": "Claim a hundred beacons.",
+      "goal": { "stat": "beacons", "threshold": 100 },
+      "writer": "server"
+    },
+    {
+      "apiName": "full-sweep",
+      "name": "Full sweep",
+      "description": "Hold every beacon of a map at once.",
+      "writer": "server"
+    },
+    {
+      "apiName": "untouchable",
+      "name": "Untouchable",
+      "description": "Win a round without being knocked back.",
+      "hidden": true,
+      "writer": "server"
+    }
+  ],
+  "stats": [
+    {
+      "apiName": "rounds",
+      "name": "Rounds played",
+      "kind": "int",
+      "aggregation": "increment",
+      "writer": "server"
+    },
+    {
+      "apiName": "wins",
+      "name": "Rounds won",
+      "kind": "int",
+      "aggregation": "increment",
+      "writer": "server"
+    },
+    {
+      "apiName": "beacons",
+      "name": "Beacons claimed",
+      "kind": "int",
+      "aggregation": "increment",
+      "writer": "server"
+    }
+  ],
+  "leaderboards": [
+    {
+      "apiName": "best-round",
+      "name": "Best round",
+      "order": "descending",
+      "format": "number",
+      "rule": "keepBest",
+      "writer": "server"
+    },
+    {
+      "apiName": "first-claim",
+      "name": "Fastest first beacon",
+      "order": "ascending",
+      "format": "milliseconds",
+      "rule": "keepBest",
+      "writer": "server"
+    }
+  ]
+}

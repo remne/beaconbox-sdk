@@ -1,0 +1,6 @@
+# Godot's caches, and the add-on you copy into the sample
+.godot/
+*.import
+*.uid
+samples/beacon-rush/addons/
+samples/beacon-rush/build/

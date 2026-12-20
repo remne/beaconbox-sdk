@@ -1,0 +1,23 @@
+# An example for running the Beacon Rush server:
+#   BEACONBOX_SERVER_KEY=... docker compose up -d
+services:
+  beacon-rush:
+    image: beacon-rush-server:latest
+    build:
+      context: ${BEACONRUSH_BUILD:-.}
+      dockerfile: ${BEACONRUSH_DOCKERFILE:-Dockerfile}
+    restart: unless-stopped
+    environment:
+      BEACONBOX_SERVER_KEY: ${BEACONBOX_SERVER_KEY:?create one in Publishing Studio, Multiplayer}
+      BEACONRUSH_NAME: ${BEACONRUSH_NAME:-Beacon Rush}
+      BEACONRUSH_REGION: ${BEACONRUSH_REGION:-eu-north}
+      BEACONRUSH_ADDRESS: ${BEACONRUSH_ADDRESS:-}
+      BEACONRUSH_PASSWORD: ${BEACONRUSH_PASSWORD:-}
+    ports:
+      - "7777:7777/udp"
+      - "7778:7778/udp"
+    read_only: true
+    tmpfs:
+      - /home/game
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
