@@ -5,7 +5,9 @@
 #include "GameFramework/Actor.h"
 #include "Checkpoint.generated.h"
 
+class ARunner;
 class UBoxComponent;
+class UNiagaraSystem;
 
 /**
  * A gate on the course. The one with the highest number is the finish.
@@ -31,4 +33,9 @@ private:
 	TObjectPtr<UBoxComponent> Gate;
 	UPROPERTY(VisibleAnywhere, Category = "Race")
 	TObjectPtr<UStaticMeshComponent> Frame;
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> Burst;
+
+	/** Sparks for a runner who passes the gate in its turn. */
+	void Celebrate(const ARunner& Runner) const;
 };

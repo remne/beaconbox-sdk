@@ -18,6 +18,7 @@
 #include "InputModifiers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Race/RaceState.h"
+#include "Runner/RunnerEffects.h"
 #include "Runner/RunnerMovement.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -84,6 +85,7 @@ ARunner::ARunner(const FObjectInitializer& Initializer)
 	Glow->SetIntensity(GlowIdle);
 	Glow->SetAttenuationRadius(600);
 	Glow->SetCastShadows(false);
+	Effects = CreateDefaultSubobject<URunnerEffects>(TEXT("Effects"));
 
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(RootComponent);
@@ -227,6 +229,7 @@ void ARunner::Tick(float DeltaSeconds)
 	{
 		MoveCamera(DeltaSeconds);
 	}
+	Effects->Show(*this, Color, *Robot, *Camera);
 }
 
 void ARunner::ShowColor()

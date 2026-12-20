@@ -9,6 +9,7 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class UPointLightComponent;
+class URunnerEffects;
 class URunnerMovement;
 class USpringArmComponent;
 struct FInputActionValue;
@@ -63,6 +64,8 @@ private:
 	TObjectPtr<UStaticMeshComponent> Head;
 	UPROPERTY(VisibleAnywhere, Category = "Robot")
 	TObjectPtr<UPointLightComponent> Glow;
+	UPROPERTY(VisibleAnywhere, Category = "Robot")
+	TObjectPtr<URunnerEffects> Effects;
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraArm;
