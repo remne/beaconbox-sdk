@@ -20,7 +20,7 @@ public:
 	virtual void Deinitialize() override;
 
 	/** False without BeaconBox: the game works, but nothing is saved or shared. */
-	bool IsSignedIn() const { return !UserId.IsEmpty(); }
+	bool IsSignedIn() const;
 	const FString& GetUserId() const { return UserId; }
 	/** "Player" without BeaconBox. */
 	const FString& GetName() const { return Name; }

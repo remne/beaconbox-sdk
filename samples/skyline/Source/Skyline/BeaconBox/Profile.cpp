@@ -44,9 +44,13 @@ void UProfile::Deinitialize()
 	Super::Deinitialize();
 }
 
+bool UProfile::IsSignedIn() const
+{
+	return UBeaconBoxSubsystem::Get()->IsAvailable() && !UserId.IsEmpty();
+}
+
 void UProfile::Disconnected()
 {
-	UserId.Empty();
 	OnChanged.Broadcast();
 }
 

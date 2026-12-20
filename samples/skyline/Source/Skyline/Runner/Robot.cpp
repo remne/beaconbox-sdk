@@ -46,6 +46,8 @@ URobot::URobot()
 	Body = AddPart(this, TEXT("Body"), BodyMesh.Object);
 	Head = AddPart(this, TEXT("Head"), HeadMesh.Object);
 	Head->SetRelativeLocation(FVector(0, 0, NeckHeight));
+	static const ConstructorHelpers::FObjectFinder<UMaterialInterface> Ghost(TEXT("/Game/Materials/M_Ghost.M_Ghost"));
+	GhostMaterial = Ghost.Object;
 	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
 	Glow->SetupAttachment(this);
 	Glow->SetRelativeLocation(FVector(-40, 0, 10));
@@ -63,6 +65,24 @@ void URobot::SetColor(const FLinearColor& Color)
 		if (UMaterialInstanceDynamic* Light = Part->CreateAndSetMaterialInstanceDynamic(Part->GetMaterialIndex(GlowName)))
 		{
 			Light->SetVectorParameterValue(GlowName, Color);
+		}
+	}
+}
+
+void URobot::MakeGhost(const FLinearColor& Color)
+{
+	Glow->SetVisibility(false);
+	for (UStaticMeshComponent* Part : { Wheel.Get(), Body.Get(), Head.Get() })
+	{
+		// Nanite cannot draw what one sees through.
+		Part->SetForceDisableNanite(true);
+		Part->SetCastShadow(false);
+		for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
+		{
+			if (UMaterialInstanceDynamic* Light = Part->CreateDynamicMaterialInstance(Slot, GhostMaterial))
+			{
+				Light->SetVectorParameterValue(GlowName, Color);
+			}
 		}
 	}
 }

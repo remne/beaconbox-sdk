@@ -119,7 +119,7 @@ void URaceServer::PlayerReported(const FString& UserId, const FBeaconBoxResult& 
 
 void URaceServer::Registered(const FString& ServerId)
 {
-	UE_LOG(LogRaceServer, Display, TEXT("In the server list as %s."), *ServerId);
+	UE_LOG(LogRaceServer, Display, TEXT("In the server list as %s, answers pings on port %d."), *ServerId, UBeaconBoxServer::Get()->GetQueryPort());
 }
 
 void URaceServer::OutOfReach(const FString& Message)

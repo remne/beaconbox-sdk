@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "Robot.generated.h"
 
+class UMaterialInterface;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
@@ -33,6 +34,8 @@ public:
 	URobot();
 
 	void SetColor(const FLinearColor& Color);
+	/** Makes it a robot of light, which one sees through. */
+	void MakeGhost(const FLinearColor& Color);
 	/** The light behind it flares up in a dash. */
 	void SetDashing(bool bDashing);
 	/** In radians. */
@@ -51,6 +54,8 @@ private:
 	TObjectPtr<UStaticMeshComponent> Head;
 	UPROPERTY(VisibleAnywhere, Category = "Robot")
 	TObjectPtr<UPointLightComponent> Glow;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> GhostMaterial;
 };
 
 /** A robot that nobody steers. It shows what was recorded. */
