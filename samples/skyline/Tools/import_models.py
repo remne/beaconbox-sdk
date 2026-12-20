@@ -1,7 +1,8 @@
 # Copyright Remne Technologies AB.
 """Imports the models from Models/ into /Game/Models and gives them the game's materials.
 
-The models are made by the scripts in Tools/blender.
+The models are made by the scripts in Tools/blender. A model that is already
+in the project and newer than its file is left as it is.
 """
 
 import glob
@@ -21,6 +22,9 @@ SLOTS = {
     "Glow": "MI_LightCyan",
     "Window": "M_Windows",
     "City": "MI_City",
+    "Leaf": "M_Leaf",
+    "Bark": "MI_Bark",
+    "Soil": "MI_Soil",
 }
 
 library = unreal.EditorAssetLibrary
@@ -118,6 +122,43 @@ def windows():
     library.save_loaded_asset(material)
 
 
+# Light and dark leaves side by side, from where they are on the texture.
+LEAVES = """
+float pick = sin(UV.x * 23.0 + sin(UV.y * 17.0) * 2.0) * 0.5 + 0.5;
+return lerp(float3(0.018, 0.075, 0.02), float3(0.11, 0.20, 0.03), pick * pick);
+"""
+
+
+def leaves():
+    """Leaves that let some light through."""
+    path = MATERIALS + "M_Leaf"
+    if library.does_asset_exist(path):
+        return
+    material = assets.create_asset("M_Leaf", MATERIALS[:-1], unreal.Material, unreal.MaterialFactoryNew())
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    material.set_editor_property("two_sided", True)
+    slot = unreal.CustomInput()
+    slot.set_editor_property("input_name", "UV")
+    color = editing.create_material_expression(material, unreal.MaterialExpressionCustom, -500, 0)
+    for name, value in (("code", LEAVES), ("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3), ("inputs", [slot])):
+        color.set_editor_property(name, value)
+    place = editing.create_material_expression(material, unreal.MaterialExpressionTextureCoordinate, -800, 0)
+    rough = editing.create_material_expression(material, unreal.MaterialExpressionConstant, -500, 300)
+    rough.set_editor_property("r", 0.55)
+    output = unreal.MaterialProperty
+    if not editing.connect_material_expressions(place, "", color, "UV"):
+        raise RuntimeError("No pin UV")
+    for source, target in ((color, output.MP_BASE_COLOR), (color, output.MP_SUBSURFACE_COLOR), (rough, output.MP_ROUGHNESS)):
+        editing.connect_material_property(source, "", target)
+    editing.recompile_material(material)
+    library.save_loaded_asset(material)
+
+
+def is_current(file, name):
+    asset = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()) + "Models/%s.uasset" % name
+    return os.path.exists(asset) and os.path.getmtime(asset) >= os.path.getmtime(file)
+
+
 def read(file):
     """Imports one file as one mesh, without materials of its own."""
     pipeline = unreal.InterchangeGenericAssetsPipeline()
@@ -140,12 +181,17 @@ look("MI_Dark", (0.02, 0.023, 0.03), 0.35, 0.85)
 look("MI_Rubber", (0.012, 0.012, 0.014), 0.75, 0.0)
 look("MI_City", (0.02, 0.023, 0.03), 0.7, 0.2)
 look("MI_Glass", (0.003, 0.004, 0.006), 0.05, 0.0)
+look("MI_Bark", (0.09, 0.06, 0.045), 0.85, 0.0)
+look("MI_Soil", (0.03, 0.02, 0.014), 0.95, 0.0)
 
 windows()
+leaves()
 
 done = []
 for file in sorted(glob.glob(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + "Models/*.fbx")):
     name = os.path.splitext(os.path.basename(file))[0]
+    if is_current(file, name):
+        continue
     read(file)
     mesh = library.load_asset(FOLDER + "/" + name)
     # The models bring their own normals, which keep flat plates flat.

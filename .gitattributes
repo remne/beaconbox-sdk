@@ -7,3 +7,5 @@
 *.fbx binary
 *.ttf binary
 *.blend binary
+*.wav binary
+*.png binary
