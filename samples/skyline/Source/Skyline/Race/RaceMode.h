@@ -43,6 +43,7 @@ public:
 	void SkipFlyover();
 	void RunnerPassed(ARunner& Runner, const ACheckpoint& Checkpoint);
 
+	virtual void PrepareServerInfo(FBeaconBoxServerInfo& Info) override;
 	virtual void PostLogin(APlayerController* Player) override;
 	virtual void Tick(float DeltaSeconds) override;
 

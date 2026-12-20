@@ -2,11 +2,14 @@
 
 #include "Menu/MenuScreen.h"
 
+#include "BeaconBox/Joining.h"
 #include "BeaconBox/Profile.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Menu/JoinNotice.h"
 #include "Menu/MenuMode.h"
+#include "Menu/ServersPage.h"
 #include "UI/Parts.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
@@ -30,8 +33,11 @@ void SMenuScreen::Construct(const FArguments& Arguments, AMenuPlayer& InPlayer)
 	Look = &ULook::Get(InPlayer);
 	Profile = InPlayer.GetGameInstance()->GetSubsystem<UProfile>();
 
+	const UGameInstance& Game = *InPlayer.GetGameInstance();
+	UJoining& Joining = *Game.GetSubsystem<UJoining>();
 	const TSharedRef<SVerticalBox> Buttons = SNew(SVerticalBox);
 	AddButton(*Buttons, LOCTEXT("RaceAlone", "RACE ALONE"), [this] { AMenuMode::StartRace(*Player); });
+	AddPage(*Buttons, LOCTEXT("Servers", "SERVERS"), TEXT("Servers"), [this, &Game] { return SNew(SServersPage, Game, *Look); });
 	AddButton(*Buttons, LOCTEXT("Quit", "QUIT"), [this] { UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false); });
 
 	ChildSlot
@@ -58,10 +64,15 @@ void SMenuScreen::Construct(const FArguments& Arguments, AMenuPlayer& InPlayer)
 		[
 			SAssignNew(Page, SBox).WidthOverride(PageWidth)
 		]
+		+ SOverlay::Slot()
+		[
+			SNew(SJoinNotice, Joining, *Look)
+		]
 	];
 
 	ProfileChanged = Profile->OnChanged.AddSP(this, &SMenuScreen::ShowProfile);
 	ShowProfile();
+	Joining.TakeRequest();
 }
 
 SMenuScreen::~SMenuScreen()

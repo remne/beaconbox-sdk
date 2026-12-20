@@ -3,6 +3,7 @@
 #include "UI/Parts.h"
 
 #include "Sound/SoundBase.h"
+#include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -22,6 +23,14 @@ void SMenuButton::Construct(const FArguments& Arguments, const ULook& Look)
 	const FSimpleDelegate OnPressed = Arguments._OnPressed;
 	const float Height = Arguments._Height;
 	SetCursor(EMouseCursor::Hand);
+	TSharedRef<SWidget> Content = Arguments._Content.Widget;
+	if (Content == SNullWidget::NullWidget)
+	{
+		Content = SNew(STextBlock)
+			.Text(Arguments._Text)
+			.Font(Look.LabelFont(Height))
+			.ColorAndOpacity_Lambda([this] { return FSlateColor(IsLit() ? ULook::Accent : ULook::Bright); });
+	}
 	ChildSlot
 	[
 		SAssignNew(Button, SButton)
@@ -41,12 +50,9 @@ void SMenuButton::Construct(const FArguments& Arguments, const ULook& Look)
 					.BorderBackgroundColor_Lambda([this] { return FSlateColor(IsLit() ? ULook::Accent : FLinearColor::Transparent); })
 				]
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(18, Height * 0.2f)
+			+ SHorizontalBox::Slot().FillWidth(1).Padding(18, Height * 0.2f)
 			[
-				SNew(STextBlock)
-				.Text(Arguments._Text)
-				.Font(Look.LabelFont(Height))
-				.ColorAndOpacity_Lambda([this] { return FSlateColor(IsLit() ? ULook::Accent : ULook::Bright); })
+				Content
 			]
 		]
 	];
@@ -59,7 +65,7 @@ bool SMenuButton::IsLit() const
 
 const FSlateBrush* Parts::PanelBrush()
 {
-	static const FSlateColorBrush Brush(FLinearColor(0.002f, 0.008f, 0.02f, 0.78f));
+	static const FSlateColorBrush Brush(FLinearColor(0.002f, 0.008f, 0.02f, 0.88f));
 	return &Brush;
 }
 
@@ -77,6 +83,18 @@ TSharedRef<SWidget> Parts::Heading(const ULook& Look, const TAttribute<FText>& T
 TSharedRef<SWidget> Parts::Line(const ULook& Look, const TAttribute<FText>& Text, float Height, const FSlateColor& Color)
 {
 	return SNew(STextBlock).Text(Text).Font(Look.LabelFont(Height)).ColorAndOpacity(Color);
+}
+
+FEditableTextBoxStyle Parts::TextBoxStyle(const ULook& Look)
+{
+	constexpr float Height = 26;
+	const FSlateColorBrush Field(FLinearColor(ULook::Quiet.R, ULook::Quiet.G, ULook::Quiet.B, 0.12f));
+	FEditableTextBoxStyle Style = FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
+	Style.SetBackgroundImageNormal(Field).SetBackgroundImageHovered(Field).SetBackgroundImageFocused(Field);
+	Style.SetForegroundColor(ULook::Bright).SetFocusedForegroundColor(ULook::Bright);
+	Style.SetPadding(FMargin(14, 8));
+	Style.TextStyle.SetFont(Look.LabelFont(Height)).SetColorAndOpacity(ULook::Bright);
+	return Style;
 }
 
 TSharedRef<SWidget> Parts::Note(const ULook& Look, const TAttribute<FText>& Text)

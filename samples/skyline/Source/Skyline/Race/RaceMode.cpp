@@ -2,8 +2,11 @@
 
 #include "Race/RaceMode.h"
 
+#include "BeaconBox/RaceServer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Race/Checkpoint.h"
 #include "Race/RaceHud.h"
 #include "Race/RacePlayer.h"
@@ -18,11 +21,20 @@ ARaceMode::ARaceMode()
 	PlayerStateClass = ARunnerState::StaticClass();
 	HUDClass = ARaceHud::StaticClass();
 	PlayerControllerClass = ARacePlayer::StaticClass();
+#if !UE_BUILD_SHIPPING
+	// For tests on one's own PC, with a server that has no key.
+	bAllowWithoutTicket = FParse::Param(FCommandLine::Get(), TEXT("AllowWithoutTicket"));
+#endif
 }
 
 ARaceState& ARaceMode::Race() const
 {
 	return *GetGameState<ARaceState>();
+}
+
+void ARaceMode::PrepareServerInfo(FBeaconBoxServerInfo& Info)
+{
+	URaceServer::Describe(Info);
 }
 
 void ARaceMode::PostLogin(APlayerController* Player)
