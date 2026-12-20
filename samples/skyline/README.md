@@ -62,6 +62,7 @@ UnrealEditor.exe <path>\Skyline.uproject /Game/Courses/Cloudbreak -server -log -
 | `-ServerName` | `Skyline server` | Shown in the server list |
 | `-Region` | `eu-north` | One of the regions in BeaconBox |
 | `-MaxPlayers` | `8` | 1 to 8 |
+| `-ServerAddress` | | Where players connect, if it is not the address that BeaconBox sees the server at. `127.0.0.1` for a test on one PC |
 | `-port` | `7777` | UDP. The next port, also UDP, answers pings |
 | `-AllowWithoutTicket` | | Lets anybody in, for tests on your own PC without a key. Not in shipping builds |
 

@@ -31,6 +31,7 @@ void URaceServer::Describe(FBeaconBoxServerInfo& Info)
 	FParse::Value(Line, TEXT("ServerName="), Info.Name);
 	FParse::Value(Line, TEXT("Region="), Info.Region);
 	FParse::Value(Line, TEXT("MaxPlayers="), Info.MaxPlayers);
+	FParse::Value(Line, TEXT("ServerAddress="), Info.Address);
 	Info.MaxPlayers = FMath::Clamp(Info.MaxPlayers, 1, MostRunners);
 	Info.Password = FPlatformMisc::GetEnvironmentVariable(TEXT("SKYLINE_SERVER_PASSWORD"));
 }
