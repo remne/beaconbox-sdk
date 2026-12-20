@@ -12,6 +12,8 @@ import sys
 import unreal
 
 LEVELS = "/Game/Courses/"
+# About how fast a runner gets along the course, in cm a second, to time the airship.
+RUN_SPEED = 1300
 MATERIALS = "/Game/Materials"
 MODELS = "/Game/Models/"
 CLOUD_DEPTH = 300000.0  # the ground lies this far below the course
@@ -116,6 +118,7 @@ class Course:
         self.count = 0
         self.gates = 0
         self.things = 0
+        self.blocks = []  # (x, y, scale, top), like towers
         self.places = []  # where no tower may stand
         self.platforms = []  # for what stands on and around them
 
@@ -179,7 +182,10 @@ class Course:
         part.set_material(part.get_material_index("Glow"), ORANGE)
 
     def loop(self, ahead):
-        self.put(unreal.Loop, "Loop", ahead, light=CYAN)
+        loop = self.put(unreal.Loop, "Loop", ahead, light=CYAN)
+        place = loop.get_actor_location()
+        # It hides what is behind it, as a short tower would.
+        self.blocks.append((place.x, place.y, 0.9, place.z - 600))
 
     def shortcut(self, ahead, length, width, side):
         """A narrow platform beside the way, counted from the end of the platform just built."""
@@ -415,8 +421,60 @@ def build_life(course, towers, seed):
         truck = number % 4 == 3
         lane("Traffic%02d" % number, "SM_Truck" if truck else "SM_Car", course, towers, chance, lights[number % 3], 350, 22000, 45000, (-1500, 2600), (2200, 11000),
              vehicles=chance.randint(5, 8) if truck else chance.randint(9, 16), speed=chance.uniform(1500, 2000) if truck else chance.uniform(2200, 3600), spread=220, size=1.5, seed=number + 1)
-    lane("Airship", "SM_Airship", course, towers, chance, CITY_CYAN, 3500, 40000, 60000, (2500, 8000), (7000, 16000),
-         addition=library.load_asset(MODELS + "SM_AirshipScreen"), vehicles=1, speed=600, spread=0, size=1.3, seed=seed)
+    airship(course, towers)
+
+
+def hidden(eye, target, towers):
+    """Whether a tower stands between the two."""
+    for x, y, scale, top in towers:
+        for step in range(1, 20):
+            share = step / 20
+            px, py, pz = (eye[i] + (target[i] - eye[i]) * share for i in range(3))
+            if pz < top + 2400 * scale and (px - x) ** 2 + (py - y) ** 2 < (1100 * scale) ** 2:
+                return True
+    return False
+
+
+def airship(course, towers):
+    """An airship that crosses ahead of the runners, with its screen towards them, when they come by."""
+    places, done, way = course.places, [0.0], 0.0
+    for before, after in zip(places, places[1:]):
+        way += math.dist(before[:2], after[:2])
+        done.append(way)
+    best = None
+    for first in range(len(places) // 5, len(places) * 3 // 4):
+        last = min(first + 6, len(places) - 1)
+        along = (places[last][0] - places[first][0], places[last][1] - places[first][1])
+        size = math.hypot(*along)
+        if size < 3000:
+            continue
+        along = (along[0] / size, along[1] / size)
+        yaw = math.degrees(math.atan2(along[0], -along[1]))
+        for ahead in (8000, 10000, 12000):
+            for up in (1800, 2600):
+                middle = (places[last][0] + along[0] * ahead, places[last][1] + along[1] * ahead, max(p[2] for p in places[first:last + 1]) + up)
+                front, back = free_way(*middle, yaw, course, towers, 1500, 40000)
+                if min(front, back) < 9000:
+                    continue
+                seen = sum(not hidden((p[0], p[1], p[2] + 300), middle, towers + course.blocks) for p in places[first:last + 1])
+                if best is None or seen > best[0]:
+                    best = (seen, middle, yaw, (done[first] + done[last]) / 2)
+    if best is None:
+        unreal.log_warning("No room for the airship")
+        return
+    seen, middle, yaw, way = best
+    speed, length = 700.0, 60000.0
+    # The lane starts in the middle of the ship's way, and the race clock moves it on.
+    meet = way / RUN_SPEED
+    back = length / 2 + speed * meet
+    start = (middle[0] - math.cos(math.radians(yaw)) * back, middle[1] - math.sin(math.radians(yaw)) * back, middle[2])
+    actor = actors.spawn_actor_from_class(unreal.FlightLane, unreal.Vector(*start), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+    for name, value in dict(vehicle=library.load_asset(MODELS + "SM_Airship"), addition=library.load_asset(MODELS + "SM_AirshipScreen"),
+                            light=CITY_CYAN, length=length, vehicles=1, speed=speed, spread=0, size=1.8).items():
+        actor.set_editor_property(name, value)
+    actor.set_actor_label("Airship")
+    actor.set_folder_path("Life")
+    unreal.log("Airship: seen from %d of 7 places, ahead of the runners after %.0f s" % (seen, meet))
 
 
 def hologram(name, picture, color, speed=0.0):

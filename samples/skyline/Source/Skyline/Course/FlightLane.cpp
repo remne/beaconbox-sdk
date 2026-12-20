@@ -6,6 +6,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Math/RandomStream.h"
+#include "Race/RaceState.h"
 
 namespace
 {
@@ -62,14 +63,18 @@ void AFlightLane::Place(double Way, bool bFirst)
 		const float Room = Length / Vehicles;
 		for (int32 Index = 0; Index < Vehicles; ++Index)
 		{
-			const float Along = (Index + 0.5f + Chance.FRandRange(-MostShift, MostShift)) * Room;
+			// A lone vehicle starts in the middle, so that it can be timed to pass a place.
+			const float Shift = Vehicles > 1 ? Chance.FRandRange(-MostShift, MostShift) : 0;
+			const float Along = (Index + 0.5f + Shift) * Room;
 			Places.Add(FVector(Along, Chance.FRandRange(-Spread, Spread), Chance.FRandRange(-Spread, Spread) / 2));
 		}
 	}
 	TArray<FTransform> Now;
 	for (const FVector& From : Places)
 	{
-		const double Along = FMath::Fmod(From.X + Way, static_cast<double>(Length));
+		double Along = FMath::Fmod(From.X + Way, static_cast<double>(Length));
+		// Before the start the time is below 0.
+		Along += Along < 0 ? Length : 0;
 		const double ToEnd = FMath::Min(Along, Length - Along);
 		const double Share = FMath::Clamp(ToEnd / GrowLength, SmallestShare, 1.0);
 		Now.Add(FTransform(FQuat::Identity, FVector(Along, From.Y, From.Z), FVector(Size * Share)));
@@ -107,5 +112,6 @@ void AFlightLane::BeginPlay()
 void AFlightLane::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	Place(GetWorld()->GetTimeSeconds() * Speed, false);
+	// By the race clock, so that a vehicle passes the same place at the same moment of every race.
+	Place(ARaceState::GetCourseTime(*GetWorld()) * Speed, false);
 }
