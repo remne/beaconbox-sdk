@@ -160,8 +160,143 @@ def music():
     save("S_Music", np.tanh(both / np.abs(both).max() * 1.6), 0.85)
 
 
+class Track:
+    """A stereo loop of whole bars. What sounds past its end comes back at its start, so that it loops without a seam."""
+
+    def __init__(self, tempo, bars):
+        self.beat = 60 / tempo
+        self.size = int(bars * 4 * self.beat * RATE)
+        self.left, self.right = np.zeros(self.size), np.zeros(self.size)
+        self.wet = np.zeros((2, self.size))
+        self.ducks = np.ones(self.size)
+
+    def put(self, at, sound, pan=0.0, wet=0.0):
+        """At a time in beats; pan from -1, left, to 1, right."""
+        index = (int(at * self.beat * RATE) + np.arange(len(sound))) % self.size
+        for number, track in enumerate((self.left, self.right)):
+            share = np.sqrt(0.5 * (1 + (pan if number else -pan)))
+            np.add.at(track, index, sound * share)
+            if wet:
+                np.add.at(self.wet[number], index, sound * share * wet)
+
+    def duck(self, at, depth, beats):
+        """Makes room for a kick drum."""
+        index = (int(at * self.beat * RATE) + np.arange(int(beats * self.beat * RATE))) % self.size
+        self.ducks[index] = np.minimum(self.ducks[index], depth + (1 - depth) * np.clip(np.linspace(0, 1.6, len(index)), 0, 1))
+
+    def echo(self, at, sound, beats, keep, times, pan=0.5, wet=0.0):
+        for number in range(times):
+            self.put(at + number * beats, sound * keep ** number, pan if number % 2 else -pan if number else 0, wet)
+
+    def save(self, name, room, drive):
+        """With a room around what was put in wet, made by convolution with fading noise, around the loop."""
+        tail = time(room)
+        dry = np.array([self.left, self.right]) * self.ducks
+        for number in range(2):
+            impulse = np.zeros(self.size)
+            impulse[:len(tail)] = rhythm.normal(size=len(tail)) * np.exp(-tail / (room / 5))
+            dry[number] += 0.07 * np.fft.irfft(np.fft.rfft(self.wet[number]) * np.fft.rfft(impulse), self.size) * self.ducks
+        save(name, np.tanh(dry / np.abs(dry).max() * drive), 0.85)
+
+
+def note(step):
+    return 440 * 2 ** ((step - 69) / 12)
+
+
+def kick(track, at, loud=1.0):
+    t = time(0.35)
+    track.put(at, np.sin(glide(t, 150, 44, 0.03)) * swell(t, 0.002, 0.13) * loud)
+
+
+def night_music():
+    """Thirty-two bars in D minor at 126 beats a minute: an arpeggio, a bass that pulses with the kick, claps in a big room and a lead."""
+    track = Track(126, 32)
+    chords = [(62, 65, 69, 74), (58, 62, 65, 70), (55, 62, 67, 70), (57, 61, 64, 69)]
+    lead = [(0, 81, 1.5), (1.5, 79, 0.5), (2, 77, 1), (3, 76, 1), (4, 74, 2), (6, 76, 1), (7, 77, 1),
+            (8, 79, 1.5), (9.5, 77, 0.5), (10, 76, 1), (11, 74, 1), (12, 73, 3), (15, 76, 1)]
+    for bar in range(32):
+        chord = chords[bar // 2 % 4]
+        start = bar * 4
+        part = bar // 8  # 0: the arpeggio comes, 1 and 2: everything, 3: the lead alone with the arpeggio, then back
+        # The arpeggio, in sixteenths, with an echo of three of them.
+        for sixteenth in range(16):
+            step = chord[(0, 1, 2, 3, 2, 1, 2, 3)[sixteenth % 8]] + (12 if sixteenth % 8 == 3 else 0)
+            t = time(0.22)
+            bright = 700 + 2400 * (0.5 + 0.5 * np.sin(2 * np.pi * (bar * 16 + sixteenth) / 128))
+            sound = saw(t, note(step), bright) * swell(t, 0.002, 0.07) * (0.11 if sixteenth % 4 else 0.15)
+            track.echo(start + sixteenth / 4, sound, 0.75, 0.4, 3, 0.55, 0.4)
+        # A dark pad below it all.
+        t = time(8 * track.beat + 0.5)
+        shape = np.clip(t / 1.2, 0, 1) * np.clip((t[-1] - t) / 0.8, 0, 1)
+        if bar % 2 == 0:
+            for number, step in enumerate(chord[:3]):
+                for detune, pan in ((0.996, -0.8), (1.004, 0.8)):
+                    track.put(start, saw(t, note(step - 12) * detune, 600) * shape * 0.05, pan, 0.5)
+        if part in (1, 2) or (part == 3 and bar >= 30):
+            for beat in range(4):
+                kick(track, start + beat)
+                track.duck(start + beat, 0.25, 1)
+                # The bass between the kicks.
+                for off in (0.25, 0.5, 0.75):
+                    t = time(track.beat / 4)
+                    track.put(start + beat + off, saw(t, note(chord[0] - 24), 330) * swell(t, 0.003, 0.07) * 0.9)
+                if beat % 2:
+                    t = time(0.3)
+                    clap = sum(noise(0.3, 900, 6000) * swell(np.maximum(t - delay, 0), 0.001, 0.05) * (t >= delay) for delay in (0, 0.011, 0.023))
+                    track.put(start + beat, clap * 0.45, 0, 1.2)
+                for eighth in (0, 0.5):
+                    t = time(0.05 if eighth == 0 else 0.16)
+                    track.put(start + beat + eighth + 0.25, noise(len(t) / RATE, 7000, 15000) * swell(t, 0.001, 0.012 if eighth == 0 else 0.05) * 0.18, 0.3)
+        elif part == 0 and bar >= 4:
+            kick(track, start, 0.8)
+            kick(track, start + 2, 0.8)
+        if part in (2, 3):
+            for at, step, beats in lead:
+                if (bar % 4) * 4 <= at < (bar % 4) * 4 + 4:
+                    t = time(beats * track.beat + 0.1)
+                    vibrato = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t) * np.clip(t - 0.25, 0, 1)
+                    phase = 2 * np.pi * np.cumsum(note(step) * vibrato) / RATE
+                    sound = (np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.25 * np.sin(3 * phase)) * swell(t, 0.01, beats * track.beat) * np.clip((t[-1] - t) / 0.08, 0, 1) * 0.13
+                    track.echo(bar // 4 * 16 + at, sound, 0.75, 0.35, 3, 0.4, 0.8)
+    track.save("S_MusicNight", 2.4, 2.8)
+
+
+def menu_music():
+    """Sixteen calm bars in F at 80 beats a minute: warm chords that swell, a soft bass and bells that echo far away."""
+    track = Track(80, 16)
+    chords = [(53, 57, 60, 64), (57, 60, 64, 67), (50, 57, 60, 65), (58, 62, 65, 69)]
+    bells = [72, 76, 79, 77, 76, 72, 74, 0, 69, 72, 76, 74, 72, 0, 67, 0]
+    for bar in range(0, 16, 2):
+        chord = chords[bar // 2 % 4]
+        t = time(8 * track.beat + 2.5)
+        shape = np.clip(t / 2.2, 0, 1) * np.clip((t[-1] - t) / 2.5, 0, 1)
+        breath = 1 + 0.25 * np.sin(2 * np.pi * t / (4 * track.beat))
+        for step in chord:
+            for detune, pan in ((0.997, -0.7), (1.003, 0.7), (1.0, 0.0)):
+                track.put(bar * 4, saw(t, note(step) * detune, 500) * shape * breath * 0.035, pan, 0.9)
+        t = time(8 * track.beat + 1.0)
+        track.put(bar * 4, np.sin(2 * np.pi * note(chord[0] - 24) * t) * np.clip(t / 0.6, 0, 1) * np.clip((t[-1] - t) / 1.0, 0, 1) * 0.3)
+        # Air that rises and falls.
+        t = time(8 * track.beat)
+        track.put(bar * 4, noise(len(t) / RATE, 2500, 9000) * np.sin(np.pi * t / t[-1]) ** 2 * 0.025, 0.4 if bar % 4 else -0.4, 0.6)
+    for bar in range(16):
+        if bar < 4:
+            continue
+        for beat in range(4):
+            step = bells[(bar % 4) * 4 + beat]
+            if step:
+                t = time(3.0)
+                track.echo(bar * 4 + beat, bell(t, note(step), 1.1) * 0.06, 1.5, 0.45, 4, 0.6, 1.0)
+    track.save("S_MusicMenu", 4.0, 1.5)
+
+
 os.makedirs(OUT, exist_ok=True)
 effects()
 music()
 # Last, so that the others keep their chance.
 course_effects()
+# The new music has its own chance, so that it does not change the sounds above.
+rhythm = np.random.default_rng(11)
+chance = rhythm
+night_music()
+menu_music()

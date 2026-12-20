@@ -15,6 +15,8 @@ struct FCourse
 	FString Name;
 	FText About;
 	FName Map;
+	/** The name of its music in /Game/Sounds. */
+	FString Music;
 };
 
 namespace Courses

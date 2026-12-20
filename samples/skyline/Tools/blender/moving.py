@@ -95,7 +95,8 @@ def airship(scene):
     model.add(ball((60, 15, 15), (0, 0, 0), 96), "Panel")
     for x in (-21, -13, -5, 5, 13, 21):
         radius = 7.5 * math.sqrt(1 - (x / 30) ** 2)
-        model.add(ring(radius + 0.04, 0.16, "X", (x, 0, 0), 96, 8), "Dark")
+        # Neon, so that the ship shows also against a bright sky.
+        model.add(ring(radius + 0.04, 0.16, "X", (x, 0, 0), 96, 8), "Glow")
     for turn in (0, 90, 180, 270):
         fin = extruded([(3.0, -0.2), (9.6, -0.2), (9.6, 0.2), (3.0, 0.2)], 8)
         model.add(fin, "Dark", (-24.5, 0, 0), (turn + 45, 0, 0), bevel=0.1)
@@ -113,6 +114,8 @@ def airship(scene):
         for up in (-1, 1):
             model.add(box((wide + 0.9, 0.5, 0.45), (x, side * y, z + up * (high / 2 + 0.22))), "Dark", bevel=0.05)
             model.add(box((0.45, 0.5, high), (x + up * (wide / 2 + 0.22), side * y, z)), "Dark", bevel=0.05)
+        # Dark behind the screen, which only adds light.
+        model.add(box((wide, 0.2, high), (x, side * (y - 0.1), z)), "Dark")
         for across in (-12, 0, 12):
             model.add(box((0.4, 4, 0.4), (x + across, side * (y - 2.1), z)), "Dark", bevel=0.04)
     model.add(ball((0.7, 0.7, 0.7), (30, 0, 0), 24), "Laser")

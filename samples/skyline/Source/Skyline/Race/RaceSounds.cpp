@@ -3,6 +3,7 @@
 #include "Race/RaceSounds.h"
 
 #include "Components/AudioComponent.h"
+#include "Course/Courses.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -16,6 +17,7 @@ namespace
 	/** The music slows down with the replay of the finish. */
 	constexpr float ReplayPitch = 0.6f;
 	constexpr float PitchSpeed = 5;
+	const FString MenuMusic(TEXT("S_MusicMenu"));
 
 	USoundBase* Find(const TCHAR* Name)
 	{
@@ -26,7 +28,11 @@ namespace
 
 URaceSounds::URaceSounds()
 {
-	MusicSound = Find(TEXT("S_Music"));
+	MusicSounds.Add(MenuMusic, Find(*MenuMusic));
+	for (const FCourse& Course : Courses::All())
+	{
+		MusicSounds.Add(Course.Music, Find(*Course.Music));
+	}
 	CountSound = Find(TEXT("S_Count"));
 	GoSound = Find(TEXT("S_Go"));
 	FinishSound = Find(TEXT("S_Finish"));
@@ -47,12 +53,14 @@ TStatId URaceSounds::GetStatId() const
 	RETURN_QUICK_DECLARE_CYCLE_STAT(URaceSounds, STATGROUP_Tickables);
 }
 
-void URaceSounds::OnWorldBeginPlay(UWorld& World)
+void URaceSounds::StartMusic(const UWorld& World)
 {
-	Super::OnWorldBeginPlay(World);
-	if (World.GetNetMode() != NM_DedicatedServer)
+	bMusicStarted = true;
+	// The menu runs in a course level too, but without a race.
+	const FString& Name = World.GetGameState<ARaceState>() != nullptr ? Courses::Of(World).Music : MenuMusic;
+	if (const TObjectPtr<USoundBase>* Sound = MusicSounds.Find(Name))
 	{
-		Music = UGameplayStatics::SpawnSound2D(&World, MusicSound, MusicLoud);
+		Music = UGameplayStatics::SpawnSound2D(&World, *Sound, MusicLoud);
 	}
 }
 
@@ -60,6 +68,10 @@ void URaceSounds::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	const UWorld* World = GetWorld();
+	if (!bMusicStarted && World->GetGameState() != nullptr && World->GetNetMode() != NM_DedicatedServer)
+	{
+		StartMusic(*World);
+	}
 	const APlayerController* Player = World->GetFirstPlayerController();
 	const ARaceState* Race = World->GetGameState<ARaceState>();
 	const ARunnerState* Me = Player != nullptr ? Player->GetPlayerState<ARunnerState>() : nullptr;

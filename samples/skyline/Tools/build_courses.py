@@ -413,7 +413,7 @@ def lane(label, vehicle, course, towers, chance, light, room, shortest, most, he
     return 0
 
 
-def build_life(course, towers, seed):
+def build_life(course, towers, seed, night):
     """Traffic between the towers, and an airship."""
     chance = random.Random(seed)
     lights = (CITY_CYAN, CITY_MAGENTA, CITY_ORANGE)
@@ -421,7 +421,7 @@ def build_life(course, towers, seed):
         truck = number % 4 == 3
         lane("Traffic%02d" % number, "SM_Truck" if truck else "SM_Car", course, towers, chance, lights[number % 3], 350, 22000, 45000, (-1500, 2600), (2200, 11000),
              vehicles=chance.randint(5, 8) if truck else chance.randint(9, 16), speed=chance.uniform(1500, 2000) if truck else chance.uniform(2200, 3600), spread=220, size=1.5, seed=number + 1)
-    airship(course, towers)
+    airship(course, towers, night)
 
 
 def hidden(eye, target, towers):
@@ -435,8 +435,11 @@ def hidden(eye, target, towers):
     return False
 
 
-def airship(course, towers):
-    """An airship that crosses ahead of the runners, with its screen towards them, when they come by."""
+def airship(course, towers, night):
+    """An airship that crosses ahead of the runners, with its screen towards them, when they come by.
+
+    Never against the sun: there it is only a dark shape. The moon does not blind, and the runners at night look towards it."""
+    light = math.radians(light_yaw(night) + 180)
     places, done, way = course.places, [0.0], 0.0
     for before, after in zip(places, places[1:]):
         way += math.dist(before[:2], after[:2])
@@ -453,16 +456,22 @@ def airship(course, towers):
         for ahead in (8000, 10000, 12000):
             for up in (1800, 2600):
                 middle = (places[last][0] + along[0] * ahead, places[last][1] + along[1] * ahead, max(p[2] for p in places[first:last + 1]) + up)
+                look = (middle[0] - places[first][0], middle[1] - places[first][1])
+                towards = (look[0] * math.cos(light) + look[1] * math.sin(light)) / math.hypot(*look)
+                if not night and towards > math.cos(math.radians(45)):
+                    continue
                 front, back = free_way(*middle, yaw, course, towers, 1500, 40000)
                 if min(front, back) < 9000:
                     continue
                 seen = sum(not hidden((p[0], p[1], p[2] + 300), middle, towers + course.blocks) for p in places[first:last + 1])
+                # Better from the side of the light, or with it behind the runners.
+                seen -= 0 if night else 4 * max(0.0, towards - math.cos(math.radians(80)))
                 if best is None or seen > best[0]:
-                    best = (seen, middle, yaw, (done[first] + done[last]) / 2)
+                    best = (seen, middle, yaw, (done[first] + done[last]) / 2, math.degrees(math.acos(towards)))
     if best is None:
         unreal.log_warning("No room for the airship")
         return
-    seen, middle, yaw, way = best
+    seen, middle, yaw, way, away = best
     speed, length = 700.0, 60000.0
     # The lane starts in the middle of the ship's way, and the race clock moves it on.
     meet = way / RUN_SPEED
@@ -474,7 +483,7 @@ def airship(course, towers):
         actor.set_editor_property(name, value)
     actor.set_actor_label("Airship")
     actor.set_folder_path("Life")
-    unreal.log("Airship: seen from %d of 7 places, ahead of the runners after %.0f s" % (seen, meet))
+    unreal.log("Airship: %.1f of 7 places see it, %.0f degrees away from the light, ahead of the runners after %.0f s" % (seen, away, meet))
 
 
 def hologram(name, picture, color, speed=0.0):
@@ -612,9 +621,14 @@ def cloud_sea():
     return instance
 
 
+def light_yaw(night):
+    """Where the light of the sun or the moon goes to. It comes from the other way."""
+    return 193 if night else 200
+
+
 def build_sky(night):
     """A low sun over a sea of clouds, or the moon."""
-    sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 5000), unreal.Rotator(roll=0, pitch=-15 if night else -3.2, yaw=193 if night else 200))
+    sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 5000), unreal.Rotator(roll=0, pitch=-15 if night else -3.2, yaw=light_yaw(night)))
     light = sun.light_component
     light.set_mobility(unreal.ComponentMobility.MOVABLE)
     light.set_editor_property("intensity", 8.0 if night else 12.0)
@@ -691,7 +705,7 @@ def build(name, make, night, seed):
     course = make()
     towers = build_city(course, seed)
     decorate(course)
-    build_life(course, towers, seed)
+    build_life(course, towers, seed, night)
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     unreal.log("%s: %d gates, %d platforms and walls, %d towers" % (name, course.gates, course.count, len(towers)))
 
