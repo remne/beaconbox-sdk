@@ -1,0 +1,82 @@
+# Skyline
+
+The sample game of the BeaconBox SDK for Unreal Engine: a race for 1 to 8 players over platforms high above a city.
+
+You are a robot on one wheel. Jump from platform to platform, run along walls, dash over the gaps and pass every gate. Alone you race against the ghost of your best run.
+
+## Try it
+
+1. Open `Skyline.uproject` with Unreal Engine 5.9. It finds the plugin in `unreal/BeaconBox` of this repository and asks to build the C++ code. You need Visual Studio with the C++ tools.
+2. Press **Play**.
+
+| | Keyboard and mouse | Gamepad |
+|---|---|---|
+| Roll | W A S D | Left stick |
+| Look | Mouse | Right stick |
+| Jump, and jump off a wall | Space | A |
+| Dash | Left Shift or right mouse button | X |
+| Pause menu | Escape (Tab in the editor) | Menu |
+
+The game works without BeaconBox, but then nothing is saved and there are no friends or servers. To see everything without BeaconBox, set the environment variable `BEACONBOX_SDK_MOCK` to `1` before you start the editor: the SDK then answers with made-up data.
+
+## Where to look
+
+All code that talks to BeaconBox is in `Source/Skyline/BeaconBox`, one small class for each feature. The rest of the game does not know the SDK. To use a feature in your own game, read its file and leave the rest.
+
+| You want | Read | It uses |
+|---|---|---|
+| The player's name and picture | `BeaconBox/Profile` | `GetUser`, `IsAvailable`, `OnDisconnected` |
+| A server list with ping and filters | `BeaconBox/ServerList` | `ListServers` |
+| To join a server, also from BeaconBox or an invitation | `BeaconBox/Joining` | `JoinServer`, `OnJoinRequested`, `TakeJoinRequest` |
+| Friends and invitations | `BeaconBox/Friends` | `ListFriends`, `InviteFriend` |
+| A status text that friends see | `BeaconBox/Presence` | `SetRichPresence`, `ClearRichPresence` |
+| A Join button for friends | `BeaconBox/OpenRace` | `SetJoinable`, `ClearJoinable` |
+| Achievements and stats | `BeaconBox/Career` | `ReportProgress`, `ReportStat`, `UnlockAchievement`, `GetProgress` |
+| Leaderboards | `BeaconBox/Leaderboard` | `SubmitScore`, `GetLeaderboard` |
+| Cloud saves | `BeaconBox/GhostSaves` | `CloudWrite`, `CloudRead`, `CloudList`, `CloudDelete` |
+| A dedicated server | `BeaconBox/RaceServer` and `Race/RaceMode` | `ABeaconBoxGameMode`, `UBeaconBoxServer` |
+
+Each of these classes except the last is a game instance subsystem with the parent `BeaconBox/PlayerFeature`, which leaves them out on a dedicated server.
+
+`JoinServer` gets a ticket and travels to the server. `ABeaconBoxGameMode` registers the server, checks the tickets, names the players and removes those who are banned. If your game connects players in another way, use `GetTicket` and the functions of `UBeaconBoxServer` yourself.
+
+The rest of the game:
+
+| | |
+|---|---|
+| `Race` | Rules, state, camera, display, sounds and the ghost |
+| `Runner` | The robot: movement, look, effects and sounds |
+| `Course` | The pieces of a course |
+| `Menu`, `UI` | The menu in Slate, and what all its pages share |
+
+## Run a server
+
+Create a key under **Publishing Studio › Multiplayer** and set it as the environment variable `BEACONBOX_SERVER_KEY`. Not on the command line, because Unreal writes that to its log. Then:
+
+```
+UnrealEditor.exe <path>\Skyline.uproject /Game/Courses/Cloudbreak -server -log -ServerName="My server" -Region=eu-north
+```
+
+| Option | Default | |
+|---|---|---|
+| `-ServerName` | `Skyline server` | Shown in the server list |
+| `-Region` | `eu-north` | One of the regions in BeaconBox |
+| `-MaxPlayers` | `8` | 1 to 8 |
+| `-port` | `7777` | UDP. The next port, also UDP, answers pings |
+| `-AllowWithoutTicket` | | Lets anybody in, for tests on your own PC without a key. Not in shipping builds |
+
+Set a password with the environment variable `SKYLINE_SERVER_PASSWORD`.
+
+To build a server without the editor you need Unreal Engine from its source code; the version from the Epic Games Launcher cannot do it.
+
+## Achievements and leaderboards
+
+The definitions are in `progression.json`. Import the file under **Publishing Studio › Progression** of your own game.
+
+Each item says who may write it. Skyline's server reports who won, because a player's game could lie about that. The player's own game reports the rest, to show how it is done and because it also works alone. In a game where the leaderboard matters, let only the server write it.
+
+## Change the looks
+
+The models are in `Models/Skyline.blend`. The scripts in `Tools` made them, the materials, the effects, the signs and the sounds, and they build the course too. `Tools/build_cloudbreak.py` replaces the whole level, so do not run it after you changed the level by hand.
+
+The fonts are Chakra Petch, with the license in `Fonts/OFL.txt`.
