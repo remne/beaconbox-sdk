@@ -13,8 +13,6 @@
 namespace
 {
 	const FLinearColor RivalColor(0.1f, 0.2f, 1);
-	/** The rival shows itself this far from the player's robot, in cm. Closer it would only be in the way. */
-	constexpr double ShownFrom = 120;
 }
 
 bool UGhostRace::ShouldCreateSubsystem(UObject* Outer) const
@@ -89,9 +87,6 @@ void UGhostRace::ShowRival(const ARaceState& Race, float DeltaTime)
 	const double Way = FVector::Dist2D(Rival->GetActorLocation(), Place.GetLocation());
 	RivalWheel = FMath::Fmod(RivalWheel + static_cast<float>(Way) / URobot::Radius, UE_TWO_PI);
 	Rival->GetRobot().SetPose({ Place.GetLocation(), Place.GetRotation(), FQuat(FVector::YAxisVector, RivalWheel), FQuat::Identity });
-
-	const APawn* Mine = GetWorld()->GetFirstPlayerController()->GetPawn();
-	Rival->SetActorHiddenInGame(Mine != nullptr && FVector::Dist(Mine->GetActorLocation(), Place.GetLocation()) < ShownFrom);
 }
 
 void UGhostRace::HideRival()

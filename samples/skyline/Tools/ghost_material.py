@@ -10,7 +10,7 @@ output = unreal.MaterialProperty
 # Edge is 1 where the surface turns away from the camera. Lines run up through the robot.
 CODE = """
 float lines = 0.75 + 0.25 * sin(Place.z * 0.9 - Time * 6);
-float near = saturate((Depth - 150) / 250);
+float near = saturate((Depth - 40) / 80);
 return (0.06 + Edge * 1.4) * lines * near;
 """
 
