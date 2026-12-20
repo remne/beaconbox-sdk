@@ -4,3 +4,7 @@
 *.uid
 samples/beacon-rush/addons/
 samples/beacon-rush/build/
+
+# What Unreal builds from the plugin
+unreal/BeaconBox/Binaries/
+unreal/BeaconBox/Intermediate/

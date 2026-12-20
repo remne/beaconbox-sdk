@@ -2,3 +2,7 @@
 *.dll binary
 *.so binary
 *.lib binary
+*.uasset binary
+*.umap binary
+*.fbx binary
+*.ttf binary
