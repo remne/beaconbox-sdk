@@ -6,6 +6,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Race/RaceCamera.h"
@@ -30,6 +31,9 @@ namespace
 	constexpr double KmhPerSpeed = 0.036;
 	constexpr int32 DashSegments = 12;
 	constexpr float BarHeight = 96;
+	/** Above a runner's middle, and how far away a name is still shown, in cm. */
+	constexpr double NameHeight = 120;
+	constexpr double NameFar = 9000;
 	constexpr double GoSeconds = 0.9;
 	/** The countdown's numbers shrink from this size to their own. */
 	constexpr float PopZoom = 1.35f;
@@ -129,6 +133,7 @@ void ARaceHud::DrawHUD()
 		DrawFinish(*Me);
 		return;
 	}
+	DrawNames(*Runner);
 	DrawProgress(*Race, *Me);
 	DrawSpeed(*Runner);
 	DrawPhase(*Race, *Me);
@@ -202,6 +207,27 @@ void ARaceHud::DrawFinish(const ARunnerState& Me)
 	Fill(Hot, Margin, 770, 8, 180);
 	Write(TEXT("FINISH"), Margin + 40, 826, { .Font = Label, .Height = 40, .Color = Quiet });
 	Write(TimeText(Me.FinishTime), Margin + 36, 892, { .Font = Display, .Height = 104 });
+}
+
+void ARaceHud::DrawNames(const ARunner& Mine)
+{
+	for (TActorIterator<ARunner> Runner(GetWorld()); Runner; ++Runner)
+	{
+		const ARunnerState* State = Runner->GetPlayerState<ARunnerState>();
+		const double Distance = FVector::Dist(Runner->GetActorLocation(), Mine.GetActorLocation());
+		if (*Runner == &Mine || State == nullptr || Distance > NameFar)
+		{
+			continue;
+		}
+		// Z is 0 behind the camera.
+		const FVector Place = Project(Runner->GetActorLocation() + FVector(0, 0, NameHeight));
+		if (Place.Z > 0)
+		{
+			const float Share = static_cast<float>(1 - Distance / NameFar);
+			const FLinearColor Color = FMath::Lerp(State->GetColor(), Bright, 0.5f);
+			Write(State->GetPlayerName(), Place.X / Unit, Place.Y / Unit, { .Font = Label, .Height = FMath::Lerp(20.f, 32.f, Share), .Color = Faded(Color, FMath::Min(1.f, Share * 3)), .Anchor = 0.5f });
+		}
+	}
 }
 
 void ARaceHud::DrawPhase(const ARaceState& Race, const ARunnerState& Me)

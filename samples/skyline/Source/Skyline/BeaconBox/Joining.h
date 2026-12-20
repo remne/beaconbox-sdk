@@ -2,9 +2,9 @@
 
 #pragma once
 
+#include "BeaconBox/PlayerFeature.h"
 #include "BeaconBoxTypes.h"
 #include "Engine/EngineBaseTypes.h"
-#include "Subsystems/GameInstanceSubsystem.h"
 #include "Joining.generated.h"
 
 class UNetDriver;
@@ -27,7 +27,7 @@ enum class EJoinStep : uint8
  * friend. BeaconBox starts the game for the last two if it does not run yet.
  */
 UCLASS()
-class SKYLINE_API UJoining : public UGameInstanceSubsystem
+class SKYLINE_API UJoining : public UPlayerFeature
 {
 	GENERATED_BODY()
 
@@ -46,6 +46,8 @@ public:
 
 	EJoinStep GetStep() const { return Step; }
 	const FString& GetProblem() const { return Problem; }
+	/** Address and port of the server the player is on, or was last. */
+	const FString& GetConnect() const { return Target.Connect; }
 
 	FSimpleMulticastDelegate OnChanged;
 

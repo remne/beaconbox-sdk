@@ -69,6 +69,11 @@ public:
 	/** The phase ends at this time at the latest. Server only. */
 	void LimitPhase(double End) { PhaseEnd = End; }
 
+	/** Most runners on this server, and whether it has a password; alone there is one place. Server only. */
+	void SetPlaces(int32 NewPlaces, bool bNewPassword);
+	int32 GetPlaces() const { return Places; }
+	bool HasPassword() const { return bPassword; }
+
 	/** The gates in their order. */
 	const TArray<TObjectPtr<ACheckpoint>>& GetCheckpoints() const { return Checkpoints; }
 	/** The runners, the leader first. */
@@ -93,6 +98,10 @@ private:
 	double PhaseEnd = 0;
 	UPROPERTY(Replicated)
 	double StartedAt = 0;
+	UPROPERTY(Replicated)
+	int32 Places = 1;
+	UPROPERTY(Replicated)
+	bool bPassword = false;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ACheckpoint>> Checkpoints;

@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "Subsystems/GameInstanceSubsystem.h"
+#include "BeaconBox/PlayerFeature.h"
 #include "Profile.generated.h"
 
 class AGameModeBase;
@@ -11,7 +11,7 @@ class UTexture2D;
 
 /** Who plays: the player's name and picture from BeaconBox. */
 UCLASS()
-class SKYLINE_API UProfile : public UGameInstanceSubsystem
+class SKYLINE_API UProfile : public UPlayerFeature
 {
 	GENERATED_BODY()
 

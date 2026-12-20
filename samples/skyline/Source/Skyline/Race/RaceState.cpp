@@ -41,6 +41,8 @@ void ARaceState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ARaceState, Phase);
 	DOREPLIFETIME(ARaceState, PhaseEnd);
 	DOREPLIFETIME(ARaceState, StartedAt);
+	DOREPLIFETIME(ARaceState, Places);
+	DOREPLIFETIME(ARaceState, bPassword);
 }
 
 void ARaceState::BeginPlay()
@@ -56,6 +58,12 @@ void ARaceState::BeginPlay()
 double ARaceState::GetRaceTime() const
 {
 	return StartedAt > 0 ? FMath::Max(0.0, GetServerWorldTimeSeconds() - StartedAt) : 0;
+}
+
+void ARaceState::SetPlaces(int32 NewPlaces, bool bNewPassword)
+{
+	Places = NewPlaces;
+	bPassword = bNewPassword;
 }
 
 void ARaceState::SetPhase(ERacePhase NewPhase, double NewPhaseEnd)

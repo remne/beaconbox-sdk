@@ -35,6 +35,7 @@ ARaceState& ARaceMode::Race() const
 void ARaceMode::PrepareServerInfo(FBeaconBoxServerInfo& Info)
 {
 	URaceServer::Describe(Info);
+	Race().SetPlaces(Info.MaxPlayers, !Info.Password.IsEmpty());
 }
 
 void ARaceMode::PostLogin(APlayerController* Player)

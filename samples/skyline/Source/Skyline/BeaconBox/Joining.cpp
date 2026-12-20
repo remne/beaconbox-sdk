@@ -106,7 +106,9 @@ void UJoining::Fail(const UWorld* World, const FString& Message)
 
 void UJoining::NetworkFailed(UWorld* World, UNetDriver* Driver, ENetworkFailure::Type Kind, const FString& Message)
 {
-	Fail(World, Message.IsEmpty() ? FString(ENetworkFailure::ToString(Kind)) : Message);
+	// A refusal comes with the server's own words. Unreal's words for a lost server are for programmers.
+	const bool bLost = Kind == ENetworkFailure::ConnectionLost || Kind == ENetworkFailure::ConnectionTimeout;
+	Fail(World, bLost ? FString(TEXT("The server does not answer any more.")) : Message);
 }
 
 void UJoining::TravelFailed(UWorld* World, ETravelFailure::Type Kind, const FString& Message)

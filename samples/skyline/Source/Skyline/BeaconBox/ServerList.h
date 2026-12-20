@@ -2,13 +2,13 @@
 
 #pragma once
 
+#include "BeaconBox/PlayerFeature.h"
 #include "BeaconBoxTypes.h"
-#include "Subsystems/GameInstanceSubsystem.h"
 #include "ServerList.generated.h"
 
 /** The servers of the game, with ping and filters. */
 UCLASS()
-class SKYLINE_API UServerList : public UGameInstanceSubsystem
+class SKYLINE_API UServerList : public UPlayerFeature
 {
 	GENERATED_BODY()
 

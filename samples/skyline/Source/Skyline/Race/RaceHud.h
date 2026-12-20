@@ -49,6 +49,8 @@ private:
 	void DrawFinish(const ARunnerState& Me);
 	/** Dark bars at the top and the bottom, as in a film. */
 	void DrawBars();
+	/** The other runners' names above them. */
+	void DrawNames(const ARunner& Mine);
 	void DrawPhase(const ARaceState& Race, const ARunnerState& Me);
 	void DrawResults(const ARaceState& Race, const ARunnerState& Me);
 
