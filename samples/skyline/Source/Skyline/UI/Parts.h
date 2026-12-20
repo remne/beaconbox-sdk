@@ -7,15 +7,17 @@
 #include "UI/Look.h"
 #include "Widgets/SCompoundWidget.h"
 
-/** A line of text, or other content, that can be pressed. It lights up under the mouse and with the keyboard or gamepad on it. */
+/** A line of text, or other content, that can be pressed. It has a soft background under the mouse and with the keyboard or gamepad on it, and the accent color while it is chosen. */
 class SMenuButton : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SMenuButton) : _Height(40), _IsChosen(false) {}
+	SLATE_BEGIN_ARGS(SMenuButton) : _Height(40), _IsChosen(false), _IsSwitch(false) {}
 		SLATE_ATTRIBUTE(FText, Text)
 		SLATE_ARGUMENT(float, Height)
-		/** Whether what it opens is open. */
+		/** Whether what it opens is open, or what it switches is on. */
 		SLATE_ATTRIBUTE(bool, IsChosen)
+		/** Shows a box that is filled while it is chosen, for something to turn on and off. */
+		SLATE_ARGUMENT(bool, IsSwitch)
 		SLATE_EVENT(FSimpleDelegate, OnPressed)
 		/** Instead of the text. */
 		SLATE_DEFAULT_SLOT(FArguments, Content)
@@ -27,7 +29,10 @@ public:
 	TSharedPtr<SWidget> GetFocusWidget() const { return Button; }
 
 private:
-	bool IsLit() const;
+	/** Whether the mouse, keyboard or gamepad is on it. */
+	bool IsPointedAt() const;
+	/** What shows beside the text whether it is chosen. */
+	TSharedRef<SWidget> MakeMark(bool bSwitch, float Height) const;
 
 	FButtonStyle Style;
 	TAttribute<bool> IsChosen;

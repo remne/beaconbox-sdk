@@ -16,7 +16,7 @@
 namespace
 {
 	constexpr float RowText = 26;
-	constexpr float SearchWidth = 180;
+	constexpr float SearchWidth = 150;
 	constexpr float StateWidth = 220;
 	constexpr float PlayersWidth = 110;
 	constexpr float PingWidth = 130;
@@ -57,9 +57,9 @@ void SServersPage::Construct(const FArguments& Arguments, const UGameInstance& G
 					})
 				]
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0)[ MakeFilter(LOCTEXT("NotFull", "NOT FULL"), &Query.bNotFull) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0)[ MakeFilter(LOCTEXT("NotFull", "NOT FULL"), &Query.bNotFull) ]
 			+ SHorizontalBox::Slot().AutoWidth()[ MakeFilter(LOCTEXT("NotEmpty", "NOT EMPTY"), &Query.bNotEmpty) ]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0)[ MakeFilter(LOCTEXT("NoPassword", "NO PASSWORD"), &Query.bNoPassword) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0)[ MakeFilter(LOCTEXT("NoPassword", "NO PASSWORD"), &Query.bNoPassword) ]
 			+ SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)
 			[
 				SNew(SMenuButton, *Look).Height(RowText).Text(LOCTEXT("Refresh", "REFRESH"))
@@ -83,7 +83,7 @@ SServersPage::~SServersPage()
 TSharedRef<SWidget> SServersPage::MakeFilter(const FText& Text, bool* bValue)
 {
 	// The value lives in the list, which lives as long as the game.
-	return SNew(SMenuButton, *Look).Height(RowText).Text(Text)
+	return SNew(SMenuButton, *Look).Height(RowText).Text(Text).IsSwitch(true)
 		.IsChosen_Lambda([bValue] { return *bValue; })
 		.OnPressed_Lambda([this, bValue]
 		{

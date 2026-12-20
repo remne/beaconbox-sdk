@@ -2,6 +2,7 @@
 
 #include "UI/Parts.h"
 
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Sound/SoundBase.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -9,6 +10,13 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+	/** How strongly the background of a button shows that the mouse is on it. */
+	constexpr float PointedShare = 0.16f;
+	constexpr float SwitchGap = 10;
+}
 
 void SMenuButton::Construct(const FArguments& Arguments, const ULook& Look)
 {
@@ -29,7 +37,7 @@ void SMenuButton::Construct(const FArguments& Arguments, const ULook& Look)
 		Content = SNew(STextBlock)
 			.Text(Arguments._Text)
 			.Font(Look.LabelFont(Height))
-			.ColorAndOpacity_Lambda([this] { return FSlateColor(IsLit() ? ULook::Accent : ULook::Bright); });
+			.ColorAndOpacity_Lambda([this] { return FSlateColor(IsChosen.Get() ? ULook::Accent : ULook::Bright); });
 	}
 	ChildSlot
 	[
@@ -41,26 +49,39 @@ void SMenuButton::Construct(const FArguments& Arguments, const ULook& Look)
 			return FReply::Handled();
 		})
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth()
+			SNew(SBorder).BorderImage(Parts::WhiteBrush()).Padding(0)
+			.BorderBackgroundColor_Lambda([this] { return FSlateColor(IsPointedAt() ? ULook::Accent.CopyWithNewOpacity(PointedShare) : FLinearColor::Transparent); })
 			[
-				SNew(SBox).WidthOverride(6)
-				[
-					SNew(SBorder).BorderImage(Parts::WhiteBrush())
-					.BorderBackgroundColor_Lambda([this] { return FSlateColor(IsLit() ? ULook::Accent : FLinearColor::Transparent); })
-				]
-			]
-			+ SHorizontalBox::Slot().FillWidth(1).Padding(18, Height * 0.2f)
-			[
-				Content
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeMark(Arguments._IsSwitch, Height) ]
+				+ SHorizontalBox::Slot().FillWidth(1).Padding(Arguments._IsSwitch ? 10 : 18, Height * 0.2f, 18, Height * 0.2f)[ Content ]
 			]
 		]
 	];
 }
 
-bool SMenuButton::IsLit() const
+bool SMenuButton::IsPointedAt() const
 {
-	return IsChosen.Get() || (Button.IsValid() && (Button->IsHovered() || Button->HasKeyboardFocus()));
+	return Button.IsValid() && (Button->IsHovered() || Button->HasKeyboardFocus());
+}
+
+TSharedRef<SWidget> SMenuButton::MakeMark(bool bSwitch, float Height) const
+{
+	const TSharedRef<SWidget> Mark = SNew(SBorder).BorderImage(Parts::WhiteBrush())
+		.BorderBackgroundColor_Lambda([this] { return FSlateColor(IsChosen.Get() ? ULook::Accent : FLinearColor::Transparent); });
+	if (!bSwitch)
+	{
+		return SNew(SBox).WidthOverride(6)[ Mark ];
+	}
+	static const FSlateRoundedBoxBrush Frame(FLinearColor::Transparent, 3.f, FLinearColor(ULook::Quiet), 2.f);
+	const float Size = Height * 0.8f;
+	return SNew(SBox).WidthOverride(Size + SwitchGap).HeightOverride(Size).Padding(SwitchGap, 0, 0, 0).VAlign(VAlign_Center)
+	[
+		SNew(SBox).HeightOverride(Size)
+		[
+			SNew(SBorder).BorderImage(&Frame).Padding(5)[ Mark ]
+		]
+	];
 }
 
 const FSlateBrush* Parts::PanelBrush()
