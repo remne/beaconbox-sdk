@@ -2,13 +2,13 @@
 
 Version 1.0, 20 December 2026
 
-Copyright (c) 2026 BeaconBox. All rights not granted here are reserved.
+Copyright (c) 2026 Remne Technologies AB. All rights not granted here are reserved.
 
 By downloading or using the SDK you accept this license. If you accept it for a company, you confirm that you may do so. If you do not accept it, do not use the SDK.
 
 ## 1. Words used here
 
-- **BeaconBox:** the game platform at beaconbox.remne.tech, and its operator.
+- **BeaconBox:** the game platform at beaconbox.remne.tech, and its owner and operator, Remne Technologies AB.
 - **SDK:** everything in this repository, except the samples.
 - **Libraries:** the compiled files, such as `beaconbox_sdk.dll`, `libbeaconbox_sdk.so`, `beaconbox_godot.dll` and `libbeaconbox_godot.so`.
 - **Integration code:** the readable parts of the SDK, such as the C header and the scripts of the engine add-ons.
