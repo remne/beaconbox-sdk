@@ -8,7 +8,7 @@
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
-class UPointLightComponent;
+class URobot;
 class URunnerEffects;
 class URunnerMovement;
 class USpringArmComponent;
@@ -27,6 +27,7 @@ public:
 	explicit ARunner(const FObjectInitializer& Initializer);
 
 	URunnerMovement* GetRunnerMovement() const;
+	URobot& GetRobot() const { return *Robot; }
 
 	/** Puts the runner somewhere, standing still. Server only. */
 	void PlaceAt(const FTransform& Place);
@@ -42,6 +43,9 @@ private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
 	void Dash();
+	/** Jumps, or skips what the camera shows instead of the race. */
+	UFUNCTION()
+	void JumpOrSkip();
 
 	UFUNCTION(Client, Reliable)
 	void ClientPlaced(FRotator Facing);
@@ -55,15 +59,7 @@ private:
 
 	/** Leans and tilts with everything that is seen. */
 	UPROPERTY(VisibleAnywhere, Category = "Robot")
-	TObjectPtr<USceneComponent> Robot;
-	UPROPERTY(VisibleAnywhere, Category = "Robot")
-	TObjectPtr<UStaticMeshComponent> Wheel;
-	UPROPERTY(VisibleAnywhere, Category = "Robot")
-	TObjectPtr<UStaticMeshComponent> Body;
-	UPROPERTY(VisibleAnywhere, Category = "Robot")
-	TObjectPtr<UStaticMeshComponent> Head;
-	UPROPERTY(VisibleAnywhere, Category = "Robot")
-	TObjectPtr<UPointLightComponent> Glow;
+	TObjectPtr<URobot> Robot;
 	UPROPERTY(VisibleAnywhere, Category = "Robot")
 	TObjectPtr<URunnerEffects> Effects;
 

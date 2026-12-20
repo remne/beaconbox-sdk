@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Race/Checkpoint.h"
 #include "Race/RaceHud.h"
+#include "Race/RacePlayer.h"
 #include "Race/RaceState.h"
 #include "Runner/Runner.h"
 
@@ -16,6 +17,7 @@ ARaceMode::ARaceMode()
 	GameStateClass = ARaceState::StaticClass();
 	PlayerStateClass = ARunnerState::StaticClass();
 	HUDClass = ARaceHud::StaticClass();
+	PlayerControllerClass = ARacePlayer::StaticClass();
 }
 
 ARaceState& ARaceMode::Race() const
@@ -59,11 +61,17 @@ void ARaceMode::Tick(float DeltaSeconds)
 	case ERacePhase::Gathering:
 		if (bOver || GetNetMode() == NM_Standalone)
 		{
-			StartCountdown();
+			State.SetPhase(ERacePhase::Flyover, Now + FlyoverSeconds);
 		}
 		else if (State.GetPhaseEnd() == 0)
 		{
 			State.LimitPhase(Now + GatherSeconds);
+		}
+		break;
+	case ERacePhase::Flyover:
+		if (bOver)
+		{
+			StartCountdown();
 		}
 		break;
 	case ERacePhase::Countdown:
@@ -84,6 +92,14 @@ void ARaceMode::Tick(float DeltaSeconds)
 			StartCountdown();
 		}
 		break;
+	}
+}
+
+void ARaceMode::SkipFlyover()
+{
+	if (GetNetMode() == NM_Standalone && Race().GetPhase() == ERacePhase::Flyover)
+	{
+		StartCountdown();
 	}
 }
 

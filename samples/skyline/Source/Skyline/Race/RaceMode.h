@@ -27,15 +27,20 @@ public:
 	float GatherSeconds = 20;
 	UPROPERTY(Config, EditAnywhere, Category = "Race", meta = (Units = "s"))
 	float CountdownSeconds = 3;
+	/** The flight over the course before the first race. */
+	UPROPERTY(Config, EditAnywhere, Category = "Race", meta = (Units = "s"))
+	float FlyoverSeconds = 14;
 	/** The others have this long once the first has finished. */
 	UPROPERTY(Config, EditAnywhere, Category = "Race", meta = (Units = "s"))
 	float LastChanceSeconds = 40;
 	UPROPERTY(Config, EditAnywhere, Category = "Race", meta = (Units = "s"))
-	float ResultSeconds = 15;
+	float ResultSeconds = 20;
 	/** A runner this far below the last checkpoint has fallen. */
 	UPROPERTY(Config, EditAnywhere, Category = "Race", meta = (Units = "cm"))
 	float FallDepth = 2500;
 
+	/** Goes on to the countdown, for somebody who plays alone. */
+	void SkipFlyover();
 	void RunnerPassed(ARunner& Runner, const ACheckpoint& Checkpoint);
 
 	virtual void PostLogin(APlayerController* Player) override;

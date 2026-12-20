@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Race/RaceCamera.h"
 #include "Race/RaceState.h"
 #include "Rendering/SlateRenderer.h"
 #include "Runner/Runner.h"
@@ -31,6 +32,7 @@ namespace
 	constexpr float PointsPerPixel = 0.75f;
 	constexpr double KmhPerSpeed = 0.036;
 	constexpr int32 DashSegments = 12;
+	constexpr float BarHeight = 96;
 	constexpr double GoSeconds = 0.9;
 	/** The countdown's numbers shrink from this size to their own. */
 	constexpr float PopZoom = 1.35f;
@@ -137,6 +139,17 @@ void ARaceHud::DrawHUD()
 	}
 	Unit = Canvas->SizeY / DesignHeight;
 	Wide = Canvas->SizeX / Unit;
+	const ARaceCamera* Camera = Cast<ARaceCamera>(GetOwningPlayerController()->PlayerCameraManager);
+	if (Camera != nullptr && Camera->IsFlying())
+	{
+		DrawTitle();
+		return;
+	}
+	if (Camera != nullptr && Camera->IsReplaying())
+	{
+		DrawFinish(*Me);
+		return;
+	}
 	DrawProgress(*Race, *Me);
 	DrawSpeed(*Runner);
 	DrawPhase(*Race, *Me);
@@ -186,6 +199,32 @@ void ARaceHud::DrawSpeed(const ARunner& Runner)
 	}
 }
 
+void ARaceHud::DrawBars()
+{
+	Fill(FLinearColor::Black, 0, 0, Wide, BarHeight);
+	Fill(FLinearColor::Black, 0, DesignHeight - BarHeight, Wide, BarHeight);
+	Write(TEXT("JUMP TO SKIP"), Wide - Margin, DesignHeight - BarHeight / 2, { .Font = Label, .Height = 26, .Color = Quiet, .Anchor = 1 });
+}
+
+void ARaceHud::DrawTitle()
+{
+	DrawBars();
+	const FString Course = UWorld::RemovePIEPrefix(GetWorld()->GetMapName()).ToUpper();
+	Fill(Panel, Margin, 770, 740, 180);
+	Fill(Accent, Margin, 770, 8, 180);
+	Write(Course, Margin + 36, 838, { .Font = Display, .Height = 104 });
+	Write(FString::Printf(TEXT("%d GATES"), GetWorld()->GetGameState<ARaceState>()->GetCheckpoints().Num()), Margin + 40, 912, { .Font = Label, .Height = 34, .Color = Quiet });
+}
+
+void ARaceHud::DrawFinish(const ARunnerState& Me)
+{
+	DrawBars();
+	Fill(Panel, Margin, 770, 480, 180);
+	Fill(Hot, Margin, 770, 8, 180);
+	Write(TEXT("FINISH"), Margin + 40, 826, { .Font = Label, .Height = 40, .Color = Quiet });
+	Write(TimeText(Me.FinishTime), Margin + 36, 892, { .Font = Display, .Height = 104 });
+}
+
 void ARaceHud::DrawPhase(const ARaceState& Race, const ARunnerState& Me)
 {
 	const double Left = Race.GetPhaseEnd() - Race.GetServerWorldTimeSeconds();
@@ -199,6 +238,7 @@ void ARaceHud::DrawPhase(const ARaceState& Race, const ARunnerState& Me)
 	switch (Race.GetPhase())
 	{
 	case ERacePhase::Gathering:
+	case ERacePhase::Flyover:
 		if (Left > 0)
 		{
 			Write(FString::Printf(TEXT("THE RACE STARTS IN %d"), FMath::CeilToInt32(Left)), Wide / 2, 220, { .Font = Label, .Height = 44, .Anchor = 0.5f });

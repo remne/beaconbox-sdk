@@ -76,7 +76,7 @@ void ARaceState::OnRep_Phase()
 	if (Player != nullptr && Player->IsLocalController())
 	{
 		Player->ResetIgnoreMoveInput();
-		Player->SetIgnoreMoveInput(Phase == ERacePhase::Countdown);
+		Player->SetIgnoreMoveInput(Phase == ERacePhase::Flyover || Phase == ERacePhase::Countdown);
 	}
 	OnPhaseChanged.Broadcast(Phase);
 }

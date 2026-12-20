@@ -13,6 +13,8 @@ enum class ERacePhase : uint8
 {
 	/** Runners arrive and may look around. */
 	Gathering,
+	/** The camera shows the course. */
+	Flyover,
 	/** Everybody waits on the start. */
 	Countdown,
 	Racing,

@@ -46,6 +46,12 @@ private:
 
 	void DrawProgress(const ARaceState& Race, ARunnerState& Me);
 	void DrawSpeed(const ARunner& Runner);
+	/** The course's name, over the flight. */
+	void DrawTitle();
+	/** The time, over the replay of the finish. */
+	void DrawFinish(const ARunnerState& Me);
+	/** Dark bars at the top and the bottom, as in a film. */
+	void DrawBars();
 	void DrawPhase(const ARaceState& Race, const ARunnerState& Me);
 	void DrawResults(const ARaceState& Race, const ARunnerState& Me);
 
