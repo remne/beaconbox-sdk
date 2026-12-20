@@ -11,6 +11,11 @@ public class Skyline : ModuleRules
 		bUseUnity = false;
 		PublicIncludePaths.Add(ModuleDirectory);
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "BeaconBox" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Niagara", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Niagara", "Slate", "SlateCore" });
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			// Reads the players' pictures.
+			PublicSystemLibraries.Add("windowscodecs.lib");
+		}
 	}
 }

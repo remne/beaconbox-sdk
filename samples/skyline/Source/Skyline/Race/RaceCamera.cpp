@@ -4,11 +4,8 @@
 
 #include "Algo/BinarySearch.h"
 #include "Algo/MinElement.h"
-#include "Course/CoursePieces.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
-#include "GameFramework/PlayerStart.h"
 #include "Race/Checkpoint.h"
 #include "Race/RaceMode.h"
 #include "Race/RaceState.h"
@@ -22,12 +19,11 @@ namespace
 	/** Over the course, and looking down to a point this far ahead, in cm. */
 	constexpr double FlyHeight = 1600;
 	constexpr double FlyAhead = 5500;
+	/** It ends this far before the last point it looks at. */
+	constexpr double FlyStop = 5000;
 	constexpr float FlyView = 95;
 	/** At this speed more would smear the whole city. */
 	constexpr float FlyBlur = 0.08f;
-	/** The path is the middle of this much of the course in both directions. */
-	constexpr double SmoothReach = 5000;
-	constexpr int32 SmoothSteps = 8;
 	/** A flight shorter than this shows nothing, for somebody who joins late. */
 	constexpr double ShortestFlight = 3;
 
@@ -206,74 +202,19 @@ void ARaceCamera::UpdateViewTargetInternal(FTViewTarget& OutVT, float DeltaTime)
 
 void ARaceCamera::StartFlyover(const ARaceState& Race)
 {
-	FindPath();
 	Duration = Race.GetPhaseEnd() - Race.GetServerWorldTimeSeconds();
-	if (Duration > ShortestFlight && PathDistance.Num() > 1)
+	if (Duration > ShortestFlight && Path.Find(*GetWorld()))
 	{
 		StartView(EView::Flyover);
 	}
 }
 
-void ARaceCamera::FindPath()
-{
-	Path.Reset();
-	PathDistance.Reset();
-	const TActorIterator<APlayerStart> Start(GetWorld());
-	if (!Start)
-	{
-		return;
-	}
-	TArray<const ACoursePiece*> Pieces;
-	for (TActorIterator<ACoursePiece> Piece(GetWorld()); Piece; ++Piece)
-	{
-		Pieces.Add(*Piece);
-	}
-	// Each piece begins near the end of the one before.
-	FVector End = Start->GetActorLocation();
-	while (Pieces.Num() > 0)
-	{
-		int32 Next = 0;
-		for (int32 Index = 1; Index < Pieces.Num(); ++Index)
-		{
-			if (FVector::DistSquared(Pieces[Index]->GetActorLocation(), End) < FVector::DistSquared(Pieces[Next]->GetActorLocation(), End))
-			{
-				Next = Index;
-			}
-		}
-		const ACoursePiece* Piece = Pieces[Next];
-		Pieces.RemoveAtSwap(Next);
-		End = Piece->GetActorLocation() + Piece->GetActorForwardVector() * Piece->Length;
-		for (const FVector& Point : { Piece->GetActorLocation(), End })
-		{
-			PathDistance.Add(Path.Num() > 0 ? PathDistance.Last() + FVector::Dist(Path.Last(), Point) : 0);
-			Path.Add(Point);
-		}
-	}
-}
-
-FVector ARaceCamera::PathAt(double Distance) const
-{
-	const int32 Next = FMath::Clamp(Algo::LowerBound(PathDistance, Distance), 1, Path.Num() - 1);
-	const double Share = FMath::GetRangePct(PathDistance[Next - 1], PathDistance[Next], Distance);
-	return FMath::Lerp(Path[Next - 1], Path[Next], FMath::Clamp(Share, 0.0, 1.0));
-}
-
-FVector ARaceCamera::SmoothPathAt(double Distance) const
-{
-	FVector Sum = FVector::ZeroVector;
-	for (int32 Step = -SmoothSteps; Step <= SmoothSteps; ++Step)
-	{
-		Sum += PathAt(Distance + SmoothReach * Step / SmoothSteps);
-	}
-	return Sum / (2 * SmoothSteps + 1);
-}
-
 void ARaceCamera::ShowFlyover(FMinimalViewInfo& Shot) const
 {
 	const double Share = FMath::InterpEaseInOut(0.0, 1.0, FMath::Clamp(Age / Duration, 0.0, 1.0), 1.4);
-	const double Distance = Share * FMath::Max(0.0, PathDistance.Last() - FlyAhead - SmoothReach);
-	Shot.Location = SmoothPathAt(Distance) + FVector(0, 0, FlyHeight);
-	Shot.Rotation = (SmoothPathAt(Distance + FlyAhead) - Shot.Location).Rotation();
+	const double Distance = Share * FMath::Max(0.0, Path.GetLength() - FlyAhead - FlyStop);
+	Shot.Location = Path.At(Distance) + FVector(0, 0, FlyHeight);
+	Shot.Rotation = (Path.At(Distance + FlyAhead) - Shot.Location).Rotation();
 	Shot.FOV = FlyView;
 	Shot.PostProcessSettings.bOverride_MotionBlurAmount = true;
 	Shot.PostProcessSettings.MotionBlurAmount = FlyBlur;

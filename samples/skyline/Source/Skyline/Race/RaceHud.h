@@ -9,7 +9,6 @@ class ARaceState;
 class ARunner;
 class ARunnerState;
 class UFont;
-class UFontFace;
 
 /** Time, place, gates, speed, the countdown and the results. */
 UCLASS()
@@ -18,8 +17,6 @@ class SKYLINE_API ARaceHud : public AHUD
 	GENERATED_BODY()
 
 public:
-	ARaceHud();
-
 	virtual void DrawHUD() override;
 
 protected:
@@ -55,16 +52,9 @@ private:
 	void DrawPhase(const ARaceState& Race, const ARunnerState& Me);
 	void DrawResults(const ARaceState& Race, const ARunnerState& Me);
 
-	UPROPERTY()
-	TObjectPtr<UFontFace> DisplayFace;
-	UPROPERTY()
-	TObjectPtr<UFontFace> LabelFace;
-	/** Large numbers and headings. */
-	UPROPERTY()
-	TObjectPtr<UFont> Display;
-	/** Labels and names. */
-	UPROPERTY()
-	TObjectPtr<UFont> Label;
+	/** Fonts, from ULook. */
+	const UFont* Display = nullptr;
+	const UFont* Label = nullptr;
 
 	/** Pixels of the screen for one of the layout. */
 	float Unit = 1;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Camera/PlayerCameraManager.h"
+#include "Course/CoursePath.h"
 #include "Runner/Robot.h"
 #include "RaceCamera.generated.h"
 
@@ -58,12 +59,6 @@ private:
 	void ShowFlyover(FMinimalViewInfo& Shot) const;
 	void ShowReplay(FMinimalViewInfo& Shot) const;
 
-	/** Along the pieces of the course, from the start. */
-	void FindPath();
-	FVector PathAt(double Distance) const;
-	/** The same without its corners. */
-	FVector SmoothPathAt(double Distance) const;
-
 	EView View = EView::Runner;
 	/** Seconds since the view began, and how long it is. */
 	double Age = 0;
@@ -73,9 +68,7 @@ private:
 	ERacePhase Phase{};
 	bool bHasFinished = false;
 
-	TArray<FVector> Path;
-	/** How far along the path each of its points is. */
-	TArray<double> PathDistance;
+	FCoursePath Path;
 
 	TArray<FMoment> Recording;
 	/** When the replay starts, or 0. */

@@ -5,7 +5,6 @@
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
-#include "Engine/FontFace.h"
 #include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -14,22 +13,20 @@
 #include "Rendering/SlateRenderer.h"
 #include "Runner/Runner.h"
 #include "Runner/RunnerMovement.h"
-#include "UObject/ConstructorHelpers.h"
+#include "UI/Look.h"
 
 namespace
 {
-	const FLinearColor Bright(1, 1, 1);
-	const FLinearColor Quiet(0.62f, 0.78f, 0.95f, 0.85f);
-	const FLinearColor Accent(0.05f, 0.75f, 1);
-	const FLinearColor Hot(1, 0.12f, 0.5f);
-	const FLinearColor Empty(0.5f, 0.7f, 0.9f, 0.18f);
-	const FLinearColor Shadow(0, 0.01f, 0.03f, 0.55f);
-	const FLinearColor Panel(0, 0.01f, 0.03f, 0.6f);
+	const FLinearColor& Bright = ULook::Bright;
+	const FLinearColor& Quiet = ULook::Quiet;
+	const FLinearColor& Accent = ULook::Accent;
+	const FLinearColor& Hot = ULook::Hot;
+	const FLinearColor& Empty = ULook::Empty;
+	const FLinearColor& Shadow = ULook::Shadow;
+	const FLinearColor& Panel = ULook::Panel;
 
 	constexpr float DesignHeight = 1080;
 	constexpr float Margin = 64;
-	/** Slate counts font sizes in points: 72 to the inch, with 96 pixels to the inch. */
-	constexpr float PointsPerPixel = 0.75f;
 	constexpr double KmhPerSpeed = 0.036;
 	constexpr int32 DashSegments = 12;
 	constexpr float BarHeight = 96;
@@ -43,43 +40,25 @@ namespace
 		return FString::Printf(TEXT("%d:%02d.%02d"), Hundredths / 6000, Hundredths / 100 % 60, Hundredths % 100);
 	}
 
-	/** A font with one face. The canvas draws only text whose font is a UFont. */
-	UFont* FontOf(UObject* Owner, const UFontFace* Face)
-	{
-		UFont* Font = NewObject<UFont>(Owner);
-		Font->FontCacheType = EFontCacheType::Runtime;
-		FTypefaceEntry& Entry = Font->GetMutableInternalCompositeFont().DefaultTypeface.Fonts.AddDefaulted_GetRef();
-		Entry.Name = TEXT("Default");
-		Entry.Font = FFontData(Face);
-		return Font;
-	}
-
 	FLinearColor Faded(const FLinearColor& Color, float Share)
 	{
 		return Color.CopyWithNewOpacity(Color.A * Share);
 	}
 }
 
-ARaceHud::ARaceHud()
-{
-	static const ConstructorHelpers::FObjectFinder<UFontFace> DisplayFont(TEXT("/Game/UI/FF_Display.FF_Display"));
-	static const ConstructorHelpers::FObjectFinder<UFontFace> LabelFont(TEXT("/Game/UI/FF_Label.FF_Label"));
-	DisplayFace = DisplayFont.Object;
-	LabelFace = LabelFont.Object;
-}
-
 void ARaceHud::BeginPlay()
 {
 	Super::BeginPlay();
-	Display = FontOf(this, DisplayFace);
-	Label = FontOf(this, LabelFace);
+	const ULook& Look = ULook::Get(*this);
+	Display = Look.GetDisplay();
+	Label = Look.GetLabel();
 }
 
 float ARaceHud::Write(const FString& Text, float X, float Y, const FStyle& Style)
 {
 	// A growing text has glyphs of its largest size, so that they never stretch.
 	const float Largest = Style.Zoom > 1 ? PopZoom : 1;
-	const FSlateFontInfo Font(Style.Font, Style.Height * Unit * PointsPerPixel * Largest);
+	const FSlateFontInfo Font(Style.Font, Style.Height * Unit * ULook::PointsPerPixel * Largest);
 	const float Scale = Style.Zoom / Largest;
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 	const FVector2D Size = FVector2D(Measure->Measure(Text, Font)) * Scale;
