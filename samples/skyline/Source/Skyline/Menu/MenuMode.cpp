@@ -5,6 +5,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Menu/GameSettings.h"
 #include "Menu/MenuScreen.h"
 
 namespace
@@ -49,6 +50,7 @@ void AMenuPlayer::BeginPlay()
 	{
 		return;
 	}
+	UGameSettings::Get().Start(*GetWorld());
 	const TSharedRef<SMenuScreen> Made = SNew(SMenuScreen, *this);
 	Screen = Made;
 	Viewport->AddViewportWidgetContent(Made);

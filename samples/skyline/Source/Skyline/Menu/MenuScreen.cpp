@@ -14,6 +14,7 @@
 #include "Menu/LeaderboardPage.h"
 #include "Menu/MenuMode.h"
 #include "Menu/ServersPage.h"
+#include "Menu/SettingsPage.h"
 #include "UI/Parts.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
@@ -48,6 +49,7 @@ void SMenuScreen::Construct(const FArguments& Arguments, AMenuPlayer& InPlayer)
 	AddPage(LOCTEXT("Leaderboard", "LEADERBOARD"), [this, &Game] { return SNew(SLeaderboardPage, Game, *Look); });
 	AddPage(LOCTEXT("Ghosts", "GHOSTS"), [this, &Game] { return SNew(SGhostsPage, Game, *Look); });
 	AddPage(LOCTEXT("Career", "CAREER"), [this, &Game] { return SNew(SCareerPage, Game, *Look); });
+	AddPage(LOCTEXT("Settings", "SETTINGS"), [this, &InPlayer] { return SNew(SSettingsPage, *InPlayer.GetWorld(), *Look); });
 	AddButton(LOCTEXT("Quit", "QUIT"), [this] { UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false); });
 
 	Layers.AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Margin, 48)[ MakeProfile() ];

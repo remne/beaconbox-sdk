@@ -9,6 +9,7 @@
 #include "InputCoreTypes.h"
 #include "Menu/FriendsPage.h"
 #include "Menu/MenuMode.h"
+#include "Menu/SettingsPage.h"
 #include "UI/Look.h"
 
 #define LOCTEXT_NAMESPACE "Skyline"
@@ -29,6 +30,7 @@ void SPauseScreen::Construct(const FArguments& Arguments, APlayerController& InP
 			TAttribute<FText>::CreateLambda([OpenRace] { return OpenRace->DoFriendsJoin() ? LOCTEXT("JoinOn", "FRIENDS CAN JOIN") : LOCTEXT("JoinOff", "FRIENDS CANNOT JOIN"); }),
 			[OpenRace] { OpenRace->SetFriendsJoin(!OpenRace->DoFriendsJoin()); });
 	}
+	AddPage(LOCTEXT("Settings", "SETTINGS"), [this, &InPlayer] { return SNew(SSettingsPage, *InPlayer.GetWorld(), *Look); });
 	AddButton(LOCTEXT("Leave", "LEAVE"), [this]
 	{
 		if (Player.IsValid())
