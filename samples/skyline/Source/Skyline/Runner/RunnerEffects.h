@@ -25,6 +25,9 @@ public:
 	/** Once per frame, after the robot has its pose. */
 	void Show(const ARunner& Runner, const FLinearColor& Color, USceneComponent& Robot, USceneComponent& View);
 
+	/** Also for the runners of other players. */
+	bool IsDashing() const { return bDashing; }
+
 private:
 	UNiagaraComponent* Attach(UNiagaraSystem* System, USceneComponent& Parent) const;
 	void ShowDash(const ARunner& Runner, const FLinearColor& Color, USceneComponent& Robot);

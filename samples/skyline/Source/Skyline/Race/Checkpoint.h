@@ -9,6 +9,7 @@ class ARunner;
 class UBoxComponent;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class USoundBase;
 
 /**
  * A gate on the course. The one with the highest number is the finish.
@@ -45,6 +46,9 @@ private:
 	/** The light along the frame. It has its own material from the first pulse on. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Neon;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> Chime;
 
 	/** The neon without a pulse. */
 	FLinearColor NeonColor;

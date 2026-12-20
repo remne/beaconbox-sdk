@@ -18,6 +18,7 @@
 #include "Runner/Robot.h"
 #include "Runner/RunnerEffects.h"
 #include "Runner/RunnerMovement.h"
+#include "Runner/RunnerSounds.h"
 
 namespace
 {
@@ -53,6 +54,7 @@ ARunner::ARunner(const FObjectInitializer& Initializer)
 	Robot->SetupAttachment(GetMesh());
 	Robot->SetRelativeLocation(FVector(0, 0, -CapsuleHalfHeight + URobot::Radius - FloorGap));
 	Effects = CreateDefaultSubobject<URunnerEffects>(TEXT("Effects"));
+	Sounds = CreateDefaultSubobject<URunnerSounds>(TEXT("Sounds"));
 
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(RootComponent);
@@ -207,6 +209,7 @@ void ARunner::Tick(float DeltaSeconds)
 		MoveCamera(DeltaSeconds);
 	}
 	Effects->Show(*this, Color, *Robot, *Camera);
+	Sounds->Play(*this, Effects->IsDashing(), DeltaSeconds);
 }
 
 void ARunner::ShowColor()

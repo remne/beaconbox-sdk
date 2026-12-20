@@ -11,6 +11,7 @@ class UInputMappingContext;
 class URobot;
 class URunnerEffects;
 class URunnerMovement;
+class URunnerSounds;
 class USpringArmComponent;
 struct FInputActionValue;
 
@@ -62,6 +63,8 @@ private:
 	TObjectPtr<URobot> Robot;
 	UPROPERTY(VisibleAnywhere, Category = "Robot")
 	TObjectPtr<URunnerEffects> Effects;
+	UPROPERTY(VisibleAnywhere, Category = "Robot")
+	TObjectPtr<URunnerSounds> Sounds;
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraArm;

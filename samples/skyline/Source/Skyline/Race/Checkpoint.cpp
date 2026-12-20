@@ -7,10 +7,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Race/RaceMode.h"
 #include "Race/RaceState.h"
 #include "Runner/Runner.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -19,6 +21,7 @@ namespace
 	const FVector GateExtent(120, 700, 500);
 	/** The middle of its opening. */
 	const FVector GateMiddle(0, 0, 330);
+	constexpr float ChimeLoud = 0.6f;
 	const FName NeonSlot(TEXT("Glow"));
 	const FName ColorParameter(TEXT("Glow"));
 	const FName StrengthParameter(TEXT("Strength"));
@@ -38,6 +41,8 @@ namespace
 ACheckpoint::ACheckpoint()
 {
 	static const ConstructorHelpers::FObjectFinder<UStaticMesh> Model(TEXT("/Game/Models/SM_Gate.SM_Gate"));
+	static const ConstructorHelpers::FObjectFinder<USoundBase> ChimeSound(TEXT("/Game/Sounds/S_Gate.S_Gate"));
+	Chime = ChimeSound.Object;
 	// Only during a pulse.
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
@@ -87,6 +92,10 @@ void ACheckpoint::Celebrate(const ARunner& Runner)
 		return;
 	}
 	Pulse(State->GetColor());
+	if (Runner.IsLocallyControlled())
+	{
+		UGameplayStatics::PlaySound2D(this, Chime, ChimeLoud);
+	}
 }
 
 void ACheckpoint::Pulse(const FLinearColor& Color)
