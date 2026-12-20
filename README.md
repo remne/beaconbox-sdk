@@ -9,6 +9,7 @@ Your game keeps its own networking. BeaconBox carries no gameplay traffic.
 | Folder | |
 |---|---|
 | [`godot/addons/beaconbox`](godot/addons/beaconbox) | The add-on for Godot 4.7 and later |
+| [`unreal/BeaconBox`](unreal/BeaconBox) | The plugin for Unreal Engine 5.9 |
 | [`c`](c) | The C header and the libraries, for any other engine |
 | [`docs`](docs/README.md) | How everything works, for Godot and C |
 | [`samples/beacon-rush`](samples/beacon-rush/README.md) | A complete multiplayer game in Godot, with its dedicated server |
