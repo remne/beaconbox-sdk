@@ -7,7 +7,8 @@
 
 class ARunner;
 class UBoxComponent;
-class UNiagaraSystem;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
 
 /**
  * A gate on the course. The one with the highest number is the finish.
@@ -21,6 +22,11 @@ class SKYLINE_API ACheckpoint : public AActor
 public:
 	ACheckpoint();
 
+	/** A pulse of light. */
+	void Pulse(const FLinearColor& Color);
+
+	virtual void Tick(float DeltaSeconds) override;
+
 	/** From 1, along the course. */
 	UPROPERTY(EditAnywhere, Category = "Race", meta = (ClampMin = 1))
 	int32 Number = 1;
@@ -33,9 +39,22 @@ private:
 	TObjectPtr<UBoxComponent> Gate;
 	UPROPERTY(VisibleAnywhere, Category = "Race")
 	TObjectPtr<UStaticMeshComponent> Frame;
-	UPROPERTY()
-	TObjectPtr<UNiagaraSystem> Burst;
+	/** Lights up the ground and the air around the gate in a pulse. */
+	UPROPERTY(VisibleAnywhere, Category = "Race")
+	TObjectPtr<UPointLightComponent> Flash;
+	/** The light along the frame. It has its own material from the first pulse on. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> Neon;
 
-	/** Sparks for a runner who passes the gate in its turn. */
-	void Celebrate(const ARunner& Runner) const;
+	/** The neon without a pulse. */
+	FLinearColor NeonColor;
+	float NeonStrength = 0;
+	FLinearColor PulseColor;
+	/** Seconds since the pulse began. */
+	float PulseAge = 0;
+
+	/** A pulse of light for a runner who passes the gate in its turn. */
+	void Celebrate(const ARunner& Runner);
+	/** From 0, as always, to 1, the top of the pulse. */
+	void ShowPulse(float Power);
 };
