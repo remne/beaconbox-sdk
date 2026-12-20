@@ -33,11 +33,11 @@ public:
 	UPROPERTY(Replicated)
 	int32 Checkpoint = 0;
 
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_Falls)
 	int32 Falls = 0;
 
 	/** Race time in seconds, or 0 while the runner is on the way. */
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_FinishTime)
 	float FinishTime = 0;
 
 	/** Which of the colors the runner has; no two have the same. */
@@ -46,9 +46,23 @@ public:
 
 	FLinearColor GetColor() const;
 	bool HasFinished() const { return FinishTime > 0; }
+	/** Server only. */
 	void StartOver();
+	void AddFall();
+	void Finish(float Time);
+
+	DECLARE_MULTICAST_DELEGATE_OneParam(FRunnerEvent, ARunnerState&);
+	/** For any runner in any world, on the server and on every client. */
+	static FRunnerEvent OnFell;
+	static FRunnerEvent OnFinished;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	UFUNCTION()
+	void OnRep_Falls(int32 Before);
+	UFUNCTION()
+	void OnRep_FinishTime(float Before);
 };
 
 /** The race as every player sees it. */

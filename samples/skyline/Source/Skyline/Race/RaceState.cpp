@@ -9,6 +9,9 @@
 #include "Net/UnrealNetwork.h"
 #include "Race/Checkpoint.h"
 
+ARunnerState::FRunnerEvent ARunnerState::OnFell;
+ARunnerState::FRunnerEvent ARunnerState::OnFinished;
+
 FLinearColor ARunnerState::GetColor() const
 {
 	// One for each runner of a full race.
@@ -24,6 +27,35 @@ void ARunnerState::StartOver()
 	Checkpoint = 0;
 	Falls = 0;
 	FinishTime = 0;
+}
+
+void ARunnerState::AddFall()
+{
+	++Falls;
+	OnRep_Falls(Falls - 1);
+}
+
+void ARunnerState::Finish(float Time)
+{
+	FinishTime = Time;
+	OnRep_FinishTime(0);
+}
+
+void ARunnerState::OnRep_Falls(int32 Before)
+{
+	// Falls count from 0 again in the next race.
+	if (Falls > Before)
+	{
+		OnFell.Broadcast(*this);
+	}
+}
+
+void ARunnerState::OnRep_FinishTime(float Before)
+{
+	if (HasFinished() && Before == 0)
+	{
+		OnFinished.Broadcast(*this);
+	}
 }
 
 void ARunnerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

@@ -33,6 +33,9 @@ public:
 	/** Puts the runner somewhere, standing still. Server only. */
 	void PlaceAt(const FTransform& Place);
 
+	/** How far it rolled since the last call, in cm. Only for the player at this PC. */
+	double TakeDistance();
+
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void Landed(const FHitResult& Hit) override;
 
@@ -82,6 +85,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> DashAction;
 
+	double Distance = 0;
 	FVector LastVelocity = FVector::ZeroVector;
 	FLinearColor Color = FLinearColor::Transparent;
 	float WheelAngle = 0;

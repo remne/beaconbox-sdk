@@ -153,7 +153,7 @@ void ARaceMode::RunnerPassed(ARunner& Runner, const ACheckpoint& Checkpoint)
 	State->Checkpoint = Checkpoint.Number;
 	if (State->Checkpoint == Race().GetCheckpoints().Num())
 	{
-		State->FinishTime = Race().GetRaceTime();
+		State->Finish(Race().GetRaceTime());
 		if (Race().GetPhaseEnd() == 0)
 		{
 			Race().LimitPhase(Race().GetServerWorldTimeSeconds() + LastChanceSeconds);
@@ -186,7 +186,7 @@ void ARaceMode::BringBackTheFallen()
 		{
 			if (Race().GetPhase() == ERacePhase::Racing && !State->HasFinished())
 			{
-				++State->Falls;
+				State->AddFall();
 			}
 			Runner->PlaceAt(Back->GetActorTransform());
 		}

@@ -7,8 +7,10 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Menu/CareerPage.h"
 #include "Menu/FriendsPage.h"
 #include "Menu/JoinNotice.h"
+#include "Menu/LeaderboardPage.h"
 #include "Menu/MenuMode.h"
 #include "Menu/ServersPage.h"
 #include "UI/Parts.h"
@@ -42,6 +44,8 @@ void SMenuScreen::Construct(const FArguments& Arguments, AMenuPlayer& InPlayer)
 	});
 	AddPage(LOCTEXT("Servers", "SERVERS"), [this, &Game] { return SNew(SServersPage, Game, *Look); });
 	AddPage(LOCTEXT("Friends", "FRIENDS"), [this, &Game] { return SNew(SFriendsPage, Game, *Look); });
+	AddPage(LOCTEXT("Leaderboard", "LEADERBOARD"), [this, &Game] { return SNew(SLeaderboardPage, Game, *Look); });
+	AddPage(LOCTEXT("Career", "CAREER"), [this, &Game] { return SNew(SCareerPage, Game, *Look); });
 	AddButton(LOCTEXT("Quit", "QUIT"), [this] { UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false); });
 
 	Layers.AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Margin, 48)[ MakeProfile() ];

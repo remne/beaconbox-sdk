@@ -6,12 +6,15 @@
 #include "RaceServer.generated.h"
 
 enum class ERacePhase : uint8;
+struct FBeaconBoxReported;
+struct FBeaconBoxResult;
 struct FBeaconBoxServerInfo;
 
 /**
  * The dedicated server's part of BeaconBox. ARaceMode derives from
  * ABeaconBoxGameMode, which registers the server, checks the players' tickets
- * and removes banned players. This class says what the server list shows.
+ * and removes banned players. This class says what the server list shows, and
+ * reports who won.
  */
 UCLASS()
 class SKYLINE_API URaceServer : public UWorldSubsystem
@@ -32,6 +35,9 @@ public:
 private:
 	/** Shows in the list whether a race is on. */
 	void PhaseChanged(ERacePhase Phase);
+	void ShowTag(const FString& Tag);
+	/** Only the server can say who won: a player's game could lie. */
+	void ReportWinner();
 
 	UFUNCTION()
 	void Registered(const FString& ServerId);
@@ -41,4 +47,6 @@ private:
 	void Refused(const FString& Message);
 	UFUNCTION()
 	void Closed(const FString& Message);
+	UFUNCTION()
+	void PlayerReported(const FString& UserId, const FBeaconBoxResult& Result, const FBeaconBoxReported& Answer);
 };

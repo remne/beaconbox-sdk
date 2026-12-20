@@ -14,7 +14,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "Runner/Runner.h"
 #include "Runner/RunnerMovement.h"
-#include "UI/Look.h"
+#include "UI/Parts.h"
 
 namespace
 {
@@ -37,12 +37,6 @@ namespace
 	constexpr double GoSeconds = 0.9;
 	/** The countdown's numbers shrink from this size to their own. */
 	constexpr float PopZoom = 1.35f;
-
-	FString TimeText(double Seconds)
-	{
-		const int32 Hundredths = FMath::FloorToInt32(Seconds * 100);
-		return FString::Printf(TEXT("%d:%02d.%02d"), Hundredths / 6000, Hundredths / 100 % 60, Hundredths % 100);
-	}
 
 	FLinearColor Faded(const FLinearColor& Color, float Share)
 	{
@@ -142,7 +136,7 @@ void ARaceHud::DrawHUD()
 void ARaceHud::DrawProgress(const ARaceState& Race, ARunnerState& Me)
 {
 	const double Time = Me.HasFinished() ? Me.FinishTime : Race.GetRaceTime();
-	Write(TimeText(Time), Wide / 2, 84, { .Font = Display, .Height = 68, .Anchor = 0.5f, .bSteadyDigits = true });
+	Write(Parts::TimeText(Time), Wide / 2, 84, { .Font = Display, .Height = 68, .Anchor = 0.5f, .bSteadyDigits = true });
 
 	const TArray<ARunnerState*> Ranking = Race.GetRanking();
 	float Y = 84;
@@ -206,7 +200,7 @@ void ARaceHud::DrawFinish(const ARunnerState& Me)
 	Fill(Panel, Margin, 770, 480, 180);
 	Fill(Hot, Margin, 770, 8, 180);
 	Write(TEXT("FINISH"), Margin + 40, 826, { .Font = Label, .Height = 40, .Color = Quiet });
-	Write(TimeText(Me.FinishTime), Margin + 36, 892, { .Font = Display, .Height = 104 });
+	Write(Parts::TimeText(Me.FinishTime), Margin + 36, 892, { .Font = Display, .Height = 104 });
 }
 
 void ARaceHud::DrawNames(const ARunner& Mine)
@@ -285,7 +279,7 @@ void ARaceHud::DrawResults(const ARaceState& Race, const ARunnerState& Me)
 		const FLinearColor& Color = &Entry == &Me ? Accent : Bright;
 		Write(FString::FromInt(Index + 1), Left + 40, Y, { .Font = Display, .Height = 40, .Color = Index == 0 ? Hot : Quiet });
 		Write(Entry.GetPlayerName(), Left + 110, Y, { .Font = Label, .Height = 36, .Color = Color });
-		Write(Entry.HasFinished() ? TimeText(Entry.FinishTime) : FString(TEXT("DID NOT FINISH")), Left + Width - 40, Y,
+		Write(Entry.HasFinished() ? Parts::TimeText(Entry.FinishTime) : FString(TEXT("DID NOT FINISH")), Left + Width - 40, Y,
 			{ .Font = Display, .Height = 36, .Color = Entry.HasFinished() ? Color : Quiet, .Anchor = 1, .bSteadyDigits = Entry.HasFinished() });
 		Y += Row;
 	}

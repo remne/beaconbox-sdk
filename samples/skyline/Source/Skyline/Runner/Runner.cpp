@@ -195,9 +195,17 @@ void ARunner::Landed(const FHitResult& Hit)
 	DipSpeed -= FMath::Clamp(static_cast<float>(-GetVelocity().Z) * DipPerSpeed, 0.f, DipMost);
 }
 
+double ARunner::TakeDistance()
+{
+	const double Taken = Distance;
+	Distance = 0;
+	return Taken;
+}
+
 void ARunner::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	Distance += GetVelocity().Size2D() * DeltaSeconds;
 	if (GetNetMode() == NM_DedicatedServer || DeltaSeconds <= 0)
 	{
 		return;

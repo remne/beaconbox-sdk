@@ -50,6 +50,7 @@ void URaceServer::OnWorldBeginPlay(UWorld& World)
 	Server->OnOutOfReach.AddDynamic(this, &URaceServer::OutOfReach);
 	Server->OnRefused.AddDynamic(this, &URaceServer::Refused);
 	Server->OnClosed.AddDynamic(this, &URaceServer::Closed);
+	Server->OnPlayerReported.AddDynamic(this, &URaceServer::PlayerReported);
 }
 
 void URaceServer::Deinitialize()
@@ -60,23 +61,59 @@ void URaceServer::Deinitialize()
 		Server->OnOutOfReach.RemoveAll(this);
 		Server->OnRefused.RemoveAll(this);
 		Server->OnClosed.RemoveAll(this);
+		Server->OnPlayerReported.RemoveAll(this);
 	}
 	Super::Deinitialize();
 }
 
 void URaceServer::PhaseChanged(ERacePhase Phase)
 {
-	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
-	if (!Server->IsRunning())
+	if (!UBeaconBoxServer::Get()->IsRunning())
 	{
 		return;
 	}
-	FBeaconBoxServerInfo Info = Server->GetInfo();
-	const TArray<FString> Tags = { Phase == ERacePhase::Racing ? RacingTag : WaitingTag };
-	if (Info.Tags != Tags)
+	ShowTag(Phase == ERacePhase::Racing ? RacingTag : WaitingTag);
+	if (Phase == ERacePhase::Results)
 	{
-		Info.Tags = Tags;
+		ReportWinner();
+	}
+}
+
+void URaceServer::ShowTag(const FString& Tag)
+{
+	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+	FBeaconBoxServerInfo Info = Server->GetInfo();
+	if (Info.Tags != TArray<FString>{ Tag })
+	{
+		Info.Tags = { Tag };
 		Server->Update(Info);
+	}
+}
+
+void URaceServer::ReportWinner()
+{
+	const TArray<ARunnerState*> Ranking = GetWorld()->GetGameState<ARaceState>()->GetRanking();
+	// Nobody wins against nobody.
+	if (Ranking.Num() < 2 || !Ranking[0]->HasFinished())
+	{
+		return;
+	}
+	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+	FBeaconBoxPlayer Winner;
+	if (Server->FindPlayer(Ranking[0]->GetOwningController(), Winner))
+	{
+		FBeaconBoxReport Report;
+		Report.Stats.Add(TEXT("wins"), 1);
+		Server->ReportProgress(Winner.UserId, Report);
+	}
+}
+
+void URaceServer::PlayerReported(const FString& UserId, const FBeaconBoxResult& Result, const FBeaconBoxReported& Answer)
+{
+	UE_CLOG(!Result.IsOk(), LogRaceServer, Warning, TEXT("The win of %s was not reported: %s"), *UserId, *Result.Message);
+	for (const FString& Name : Answer.Unlocked)
+	{
+		UE_LOG(LogRaceServer, Display, TEXT("%s unlocked %s."), *UserId, *Name);
 	}
 }
 

@@ -97,6 +97,12 @@ FEditableTextBoxStyle Parts::TextBoxStyle(const ULook& Look)
 	return Style;
 }
 
+FString Parts::TimeText(double Seconds)
+{
+	const int32 Hundredths = FMath::FloorToInt32(Seconds * 100);
+	return FString::Printf(TEXT("%d:%02d.%02d"), Hundredths / 6000, Hundredths / 100 % 60, Hundredths % 100);
+}
+
 TSharedRef<SWidget> Parts::Note(const ULook& Look, const TAttribute<FText>& Text)
 {
 	return SNew(STextBlock).Text(Text).Font(Look.LabelFont(24)).ColorAndOpacity(ULook::Quiet).AutoWrapText(true);

@@ -1,0 +1,92 @@
+{
+  "achievements": [
+    {
+      "apiName": "first-finish",
+      "name": "Head above the clouds",
+      "description": "Finish a race.",
+      "goal": { "stat": "races", "threshold": 1 },
+      "writer": "client"
+    },
+    {
+      "apiName": "clean-run",
+      "name": "Sure-footed",
+      "description": "Finish a race without falling.",
+      "writer": "client"
+    },
+    {
+      "apiName": "in-a-hurry",
+      "name": "In a hurry",
+      "description": "Finish Cloudbreak in less than 70 seconds.",
+      "writer": "client"
+    },
+    {
+      "apiName": "marathon",
+      "name": "Marathon",
+      "description": "Roll 42,195 meters.",
+      "goal": { "stat": "distance", "threshold": 42195 },
+      "writer": "client"
+    },
+    {
+      "apiName": "gravity",
+      "name": "Gravity works",
+      "description": "Fall fifty times.",
+      "goal": { "stat": "falls", "threshold": 50 },
+      "hidden": true,
+      "writer": "client"
+    },
+    {
+      "apiName": "first-win",
+      "name": "Light of the city",
+      "description": "Win a race against others.",
+      "goal": { "stat": "wins", "threshold": 1 },
+      "writer": "server"
+    },
+    {
+      "apiName": "ten-wins",
+      "name": "Skyline champion",
+      "description": "Win ten races against others.",
+      "goal": { "stat": "wins", "threshold": 10 },
+      "writer": "server"
+    }
+  ],
+  "stats": [
+    {
+      "apiName": "races",
+      "name": "Races finished",
+      "kind": "int",
+      "aggregation": "increment",
+      "writer": "client"
+    },
+    {
+      "apiName": "distance",
+      "name": "Meters rolled",
+      "kind": "int",
+      "aggregation": "increment",
+      "writer": "client"
+    },
+    {
+      "apiName": "falls",
+      "name": "Falls",
+      "kind": "int",
+      "aggregation": "increment",
+      "writer": "client"
+    },
+    {
+      "apiName": "wins",
+      "name": "Races won",
+      "kind": "int",
+      "aggregation": "increment",
+      "writer": "server"
+    }
+  ],
+  "leaderboards": [
+    {
+      "apiName": "cloudbreak",
+      "name": "Cloudbreak",
+      "order": "ascending",
+      "format": "milliseconds",
+      "rule": "keepBest",
+      "writer": "client"
+    }
+  ]
+}

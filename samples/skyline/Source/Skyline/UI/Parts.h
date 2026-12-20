@@ -45,6 +45,8 @@ namespace Parts
 	TSharedRef<SWidget> Line(const ULook& Look, const TAttribute<FText>& Text, float Height = 28, const FSlateColor& Color = ULook::Bright);
 	/** For a field to type in. The field keeps a pointer to it. */
 	FEditableTextBoxStyle TextBoxStyle(const ULook& Look);
+	/** Minutes, seconds and hundredths. */
+	FString TimeText(double Seconds);
 	/** Small text that breaks at the width. */
 	TSharedRef<SWidget> Note(const ULook& Look, const TAttribute<FText>& Text);
 }
