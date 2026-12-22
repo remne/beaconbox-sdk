@@ -74,6 +74,10 @@ Follow `docs/godot.md` for each. These rules are where integrations go wrong:
 - **Achievements, stats, leaderboards:** define them in a `progression.json` (the beaconbox-publishing skill has the format) and report them by API name at moments that matter, several in one `report_progress` call, not every frame. Anything players compete for is `"writer": "server"` and reported by the dedicated server with `report_player_progress`; the game client can't write it.
 - **Rich presence** says what the player does, in a few words ("In the menu", "Harbor, 3 of 8 players"). Update it when that changes, not every frame.
 - **Friends joining a session that is not on a registered server:** call `set_joinable` with the address players connect to, and `clear_joinable` when the session ends.
+- **A game where one player hosts:** `BeaconBoxSession.host_for_friends(port, max_players)` instead of a self-made `ENetMultiplayerPeer.create_server`. Connect `BeaconBox.host_unreachable` and tell the player to forward UDP `port` and `port + 1` (`README.md`, *Servers run by players*). Needs *Players can host in the game* in the Studio.
+- **Servers that run without a key:** `BeaconBoxSession.host_unlisted(registration, game_id)` when `BEACONBOX_SERVER_KEY` is missing. Needs *Friends can join players on unregistered servers*.
+- **Match in progress:** if the server takes nobody during a match, `BeaconBoxSession.set_in_match(true)` when it starts and `false` when it waits again; refuse joins in between.
+- **Admins:** check `BeaconBoxSession.is_admin(peer_id)` on the server before a kick or a map change that a client asks for, never a flag the client sends. Admins come from `--admins=` after `--`.
 
 Keep BeaconBox calls in a few small scripts (as Beacon Rush does), not spread over the game.
 

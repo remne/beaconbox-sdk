@@ -142,7 +142,7 @@ At most 500 achievements, 200 stats and 100 leaderboards. Anything players compe
 ## 7. Cloud saves and multiplayer settings
 
 - **Cloud saves:** tick *Keep players' saves in the cloud* when the game uses `cloud_write` or has save files. For save files, add up to 10 locations: a name, the system, the root folder (*Saved Games*, *Documents*, `%LOCALAPPDATA%`, `%APPDATA%` or *the game's folder*), the folder below it, the files to keep (patterns such as `*.sav`) and the files to leave out (such as `cache/**`). Find the real folder in the game's save code. Leave out caches, logs and graphics settings.
-- **Multiplayer › Settings:** *Show a Servers tab* when there are registered servers; *Let friends join players on your servers* when friends should be able to follow.
+- **Multiplayer › Settings:** *Show a Servers tab* when there are registered servers; *Let friends join players on your servers* when friends should be able to follow. *Players can host in the game* when the game has a Host button, and *Friends can join players on unregistered servers* when players may run its server without a key. Say in the store text which UDP ports a host forwards.
 - **Server keys** are created by the developer under *Multiplayer › Create a server key* and given to servers as `BEACONBOX_SERVER_KEY`. Never write a key into the release folder.
 
 ## 8. The dedicated server (`dedicated-server.md`, `server/`)
