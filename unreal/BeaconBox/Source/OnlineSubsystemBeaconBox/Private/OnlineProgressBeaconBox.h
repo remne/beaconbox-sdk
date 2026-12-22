@@ -24,7 +24,10 @@ public:
 	virtual EOnlineCachedResult::Type GetCachedAchievement(const FUniqueNetId& PlayerId, const FString& AchievementId, FOnlineAchievement& OutAchievement) override;
 	virtual EOnlineCachedResult::Type GetCachedAchievements(const FUniqueNetId& PlayerId, TArray<FOnlineAchievement>& OutAchievements) override;
 	virtual EOnlineCachedResult::Type GetCachedAchievementDescription(const FString& AchievementId, FOnlineAchievementDesc& OutAchievementDesc) override;
+#if !UE_BUILD_SHIPPING
+	// Declared by the engine outside Shipping builds only.
 	virtual bool ResetAchievements(const FUniqueNetId&) override { return false; }
+#endif
 
 private:
 	FOnlineIdentityBeaconBoxRef Identity;
@@ -46,7 +49,10 @@ public:
 	virtual void QueryStats(const FUniqueNetIdRef LocalUserId, const TArray<FUniqueNetIdRef>& StatUsers, const TArray<FString>& StatNames, const FOnlineStatsQueryUsersStatsComplete& Delegate) override;
 	virtual TSharedPtr<const FOnlineStatsUserStats> GetStats(const FUniqueNetIdRef StatsUserId) const override;
 	virtual void UpdateStats(const FUniqueNetIdRef LocalUserId, const TArray<FOnlineStatsUserUpdatedStats>& UpdatedUserStats, const FOnlineStatsUpdateStatsComplete& Delegate) override;
+#if !UE_BUILD_SHIPPING
+	// Declared by the engine outside Shipping builds only.
 	virtual void ResetStats(const FUniqueNetIdRef) override {}
+#endif
 
 private:
 	FOnlineIdentityBeaconBoxRef Identity;
