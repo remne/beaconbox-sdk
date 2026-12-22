@@ -27,7 +27,7 @@ ARaceMode::ARaceMode()
 	// For tests on one's own PC, with a server that has no key.
 	bAllowWithoutTicket = FParse::Param(FCommandLine::Get(), TEXT("AllowWithoutTicket"));
 #endif
-	// A dedicated server without a key, outside the server list (FR-SDK-23).
+	// A dedicated server without a key, outside the server list.
 	bRunWithoutKey = FParse::Param(FCommandLine::Get(), TEXT("Unlisted"));
 }
 

@@ -95,7 +95,7 @@ func _on_joined() -> void:
 
 
 ## A server outside the list is found through its players: this one tells
-## friends where it is (FR-SDK-23).
+## friends where it is.
 func _on_roster_changed(players: int, open_to_friends: bool) -> void:
 	if open_to_friends and _game.mode == Game.Mode.PLAYER:
 		BeaconBox.set_joinable(

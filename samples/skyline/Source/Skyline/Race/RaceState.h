@@ -98,7 +98,7 @@ public:
 	/** A player's game is the server, and the player races in it. */
 	void SetHostedByPlayer(bool bValue) { bHostedByPlayer = bValue; }
 	bool IsHostedByPlayer() const { return bHostedByPlayer; }
-	/** A race is on, which nobody can join (FR-SDK-23, Match in progress). */
+	/** A race is on, which nobody can join: Match in progress. */
 	bool IsInMatch() const { return Phase == ERacePhase::Countdown || Phase == ERacePhase::Racing; }
 	int32 GetPlaces() const { return Places; }
 	bool HasPassword() const { return bPassword; }

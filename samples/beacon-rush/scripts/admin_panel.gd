@@ -2,7 +2,7 @@ class_name AdminPanel
 extends VBoxContainer
 ## What an admin of the server sees: the next map, and a kick for each
 ## player. Admins come from the server's --admins= list; a player who hosts
-## is one (FR-SDK-23).
+## is one.
 
 const _MUTED := Color("8691a2")
 

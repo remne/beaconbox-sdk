@@ -11,7 +11,7 @@ class SVerticalBox;
 /**
  * What an admin of the server may do: send runners away and go on to the
  * next course. Admins are listed with -Admins= on the server; a player who
- * hosts is one (FR-SDK-23).
+ * hosts is one.
  */
 class SAdminPage : public SCompoundWidget
 {

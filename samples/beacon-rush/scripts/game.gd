@@ -145,7 +145,7 @@ func _notice_round_end() -> void:
 	var ended := _phase == Match.Phase.PLAYING and rules.phase == Match.Phase.RESULTS
 	_phase = rules.phase
 	# A player's game cannot vouch for rounds: only a server with a key
-	# reports them (FR-SDK-23).
+	# reports them.
 	if ended and mode == Mode.SERVER:
 		for peer_id in _users:
 			BeaconBox.report_player_progress(_users[peer_id], RoundReport.of(rules, peer_id))
