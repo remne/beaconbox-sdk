@@ -79,6 +79,7 @@ Follow `docs/godot.md` for each. These rules are where integrations go wrong:
 - **Match in progress:** if the server takes nobody during a match, `BeaconBoxSession.set_in_match(true)` when it starts and `false` when it waits again; refuse joins in between.
 - **The server list** marks community servers with `operator`; show it next to the name.
 - **LAN games:** finding games on the local network stays the game's own code, with `PacketPeerUDP` broadcasts (`docs/godot.md`, *Games on the same network*). Don't route it through BeaconBox; friends on the same network who join a host reach it there by themselves.
+- **LAN parties without the internet:** only if the developer wants it, set `BeaconBoxSession.allow_unverified_lan = true` (off by default). Players from the local network then join without a ticket while BeaconBox is offline. Check `BeaconBoxSession.is_verified(peer_id)` before anything that must be true, such as reporting a win (`docs/godot.md`, *Games on the same network*).
 - **Admins:** check `BeaconBoxSession.is_admin(peer_id)` on the server before a kick or a map change that a client asks for, never a flag the client sends. Admins come from `--admins=` after `--`.
 
 Keep BeaconBox calls in a few small scripts (as Beacon Rush does), not spread over the game.

@@ -72,6 +72,7 @@ Follow `docs/unreal.md` for each. These rules are where integrations go wrong:
 - **Match in progress:** if the server takes nobody during a match, `UBeaconBoxServer::Get()->SetInMatch(true)` when it starts and `false` when it waits again, and refuse joins in between (in `PreLogin`).
 - **The server list** marks community servers with `Server.Operator`; show it next to the name.
 - **LAN games:** keep Unreal's LAN sessions (`bIsLANMatch`, `bIsLanQuery`); the BeaconBox Online Subsystem passes them to Unreal's own LAN helper. Friends on the same network who join a host reach it there by themselves.
+- **LAN parties without the internet:** only if the developer wants it, set `bAllowUnverifiedLan = true` on the game mode (off by default). Players from the local network then join without a ticket while BeaconBox is offline. Check `IsVerified(Controller)` before anything that must be true, such as reporting a win (`docs/unreal.md`, *Hosting a game for friends*).
 - **Admins:** check `UBeaconBoxServer::Get()->IsAdmin(Controller)` in the server RPC before a kick or a map change, never a flag the client sends. Admins come from `-Admins=`.
 
 Keep BeaconBox calls in a few small classes (as Skyline does in `Source/Skyline/BeaconBox`), not spread over the game. Features that only players have can be game instance subsystems that a dedicated server leaves out, like Skyline's `PlayerFeature`.
