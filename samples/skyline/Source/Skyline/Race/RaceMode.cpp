@@ -29,6 +29,9 @@ ARaceMode::ARaceMode()
 #endif
 	// A dedicated server without a key, outside the server list.
 	bRunWithoutKey = FParse::Param(FCommandLine::Get(), TEXT("Unlisted"));
+	// A LAN party without the internet still races: runners from the local
+	// network come in unverified, and their wins are not reported.
+	bAllowUnverifiedLan = true;
 }
 
 ARaceState& ARaceMode::Race() const

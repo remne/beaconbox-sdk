@@ -148,7 +148,9 @@ func _notice_round_end() -> void:
 	# reports them.
 	if ended and mode == Mode.SERVER:
 		for peer_id in _users:
-			BeaconBox.report_player_progress(_users[peer_id], RoundReport.of(rules, peer_id))
+			# Nothing proves who a fighter let in without a ticket is.
+			if BeaconBoxSession.is_verified(peer_id):
+				BeaconBox.report_player_progress(_users[peer_id], RoundReport.of(rules, peer_id))
 	elif ended and rules.fighters.has(my_id):
 		round_ended.emit(rules.ranking()[0].id == my_id, int(rules.fighters[my_id].score))
 

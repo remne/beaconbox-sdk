@@ -46,6 +46,10 @@ func _ready() -> void:
 	BeaconBox.host_unreachable.connect(_on_host_unreachable)
 	# Join in the BeaconBox client, before or while the game runs.
 	BeaconBox.join_requested.connect(_join.bind(""))
+	# A LAN party without the internet still plays: fighters from the local
+	# network come in without a ticket, unverified, and nothing is reported
+	# for them.
+	BeaconBoxSession.allow_unverified_lan = true
 	BeaconBoxSession.joined.connect(_on_joined)
 	BeaconBoxSession.join_failed.connect(_show_menu)
 	BeaconBoxSession.left.connect(_show_menu.bind("The connection to the server ended."))

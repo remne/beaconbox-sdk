@@ -108,7 +108,10 @@ void URaceServer::ReportWinner()
 	}
 	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
 	FBeaconBoxPlayer Winner;
-	if (Server->FindPlayer(Ranking[0]->GetOwningController(), Winner))
+	// A runner let in without a ticket, at a LAN party without the
+	// internet, could be anyone.
+	const AController* First = Ranking[0]->GetOwningController();
+	if (Server->FindPlayer(First, Winner) && Server->IsVerified(First))
 	{
 		FBeaconBoxReport Report;
 		Report.Stats.Add(TEXT("wins"), 1);
