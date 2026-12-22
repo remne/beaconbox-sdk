@@ -14,6 +14,7 @@ Your game keeps its own networking. BeaconBox carries no gameplay traffic.
 | [`docs`](docs/README.md) | How everything works, for Godot, Unreal Engine and C |
 | [`samples/beacon-rush`](samples/beacon-rush/README.md) | A complete multiplayer game in Godot, with its dedicated server |
 | [`samples/skyline`](samples/skyline/README.md) | A complete multiplayer game in Unreal Engine, with its dedicated server |
+| [`skills`](skills/README.md) | Skills for AI assistants: add BeaconBox to a Godot or Unreal game, and prepare what you need to publish it |
 | [`changelog`](CHANGELOG.md) | What changed in each version |
 
 **Platforms:** Windows x64 for players; Windows x64 and Linux x64 for dedicated servers.
@@ -31,6 +32,7 @@ Use a tagged version in your game: the `main` branch may hold changes to the sam
 - **Godot:** copy `godot/addons/beaconbox` into your project and continue with [Godot](docs/godot.md).
 - **Unreal Engine:** copy `unreal/BeaconBox` into your project's `Plugins` folder and continue with [Unreal Engine](docs/unreal.md).
 - **Other engines:** use the header and the library in `c` and continue with [the C interface](docs/c-api.md).
+- **With an AI assistant:** copy the skills from [`skills`](skills/README.md) into your project and ask it to add BeaconBox.
 
 ## Before you start
 
