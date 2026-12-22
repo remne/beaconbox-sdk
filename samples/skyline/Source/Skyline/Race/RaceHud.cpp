@@ -2,6 +2,7 @@
 
 #include "Race/RaceHud.h"
 
+#include "BeaconBoxSubsystem.h"
 #include "CanvasItem.h"
 #include "Course/Courses.h"
 #include "Engine/Canvas.h"
@@ -38,6 +39,7 @@ namespace
 	constexpr double GoSeconds = 0.9;
 	/** The countdown's numbers shrink from this size to their own. */
 	constexpr float PopZoom = 1.35f;
+	constexpr double UnreachableSeconds = 15;
 
 	FLinearColor Faded(const FLinearColor& Color, float Share)
 	{
@@ -51,6 +53,32 @@ void ARaceHud::BeginPlay()
 	const ULook& Look = ULook::Get(*this);
 	Display = Look.GetDisplay();
 	Label = Look.GetLabel();
+	if (UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get())
+	{
+		BeaconBox->OnHostUnreachable.AddDynamic(this, &ARaceHud::HostUnreachable);
+	}
+}
+
+void ARaceHud::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get())
+	{
+		BeaconBox->OnHostUnreachable.RemoveAll(this);
+	}
+	Super::EndPlay(Reason);
+}
+
+void ARaceHud::HostUnreachable()
+{
+	UnreachableUntil = FPlatformTime::Seconds() + UnreachableSeconds;
+}
+
+void ARaceHud::DrawUnreachable()
+{
+	if (FPlatformTime::Seconds() < UnreachableUntil)
+	{
+		Write(TEXT("A FRIEND COULD NOT REACH YOUR RACE. FORWARD UDP PORTS 7777 AND 7778 IN YOUR ROUTER."), Wide / 2, DesignHeight - 150, { .Font = Label, .Height = 26, .Color = Hot, .Anchor = 0.5f });
+	}
 }
 
 float ARaceHud::Write(const FString& Text, float X, float Y, const FStyle& Style)
@@ -132,6 +160,7 @@ void ARaceHud::DrawHUD()
 	DrawProgress(*Race, *Me);
 	DrawSpeed(*Runner);
 	DrawPhase(*Race, *Me);
+	DrawUnreachable();
 }
 
 void ARaceHud::DrawProgress(const ARaceState& Race, ARunnerState& Me)

@@ -11,10 +11,11 @@ struct FBeaconBoxResult;
 struct FBeaconBoxServerInfo;
 
 /**
- * The dedicated server's part of BeaconBox. ARaceMode derives from
- * ABeaconBoxGameMode, which registers the server, checks the players' tickets
- * and removes banned players. This class says what the server list shows, and
- * reports who won.
+ * The server's part of BeaconBox, on a dedicated server or in the game of a
+ * player who hosts. ARaceMode derives from ABeaconBoxGameMode, which starts
+ * the server, checks the players' tickets and removes banned players. This
+ * class says what the server list shows, marks races as Match in progress,
+ * and reports who won.
  */
 UCLASS()
 class SKYLINE_API URaceServer : public UWorldSubsystem

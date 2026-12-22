@@ -8,6 +8,7 @@
 class ACheckpoint;
 class ARaceState;
 class ARunner;
+class ARunnerState;
 
 /**
  * The rules of the race. They run on the server, or in the game of somebody
@@ -41,9 +42,15 @@ public:
 
 	/** Goes on to the countdown, for somebody who plays alone. */
 	void SkipFlyover();
+	/** For admins: sends a runner away. */
+	void Kick(ARunnerState& Runner);
+	/** For admins: everybody goes on to the next course. */
+	void NextCourse();
 	void RunnerPassed(ARunner& Runner, const ACheckpoint& Checkpoint);
 
 	virtual void PrepareServerInfo(FBeaconBoxServerInfo& Info) override;
+	/** Nobody comes in during a race. */
+	virtual void PreLoginAsync(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, const FOnPreLoginCompleteDelegate& OnComplete) override;
 	virtual void PostLogin(APlayerController* Player) override;
 	virtual void Tick(float DeltaSeconds) override;
 

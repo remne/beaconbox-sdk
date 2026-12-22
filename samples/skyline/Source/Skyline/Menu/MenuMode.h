@@ -24,6 +24,8 @@ public:
 	static void Open(const UObject& Context);
 	/** Starts a race alone. */
 	static void StartRace(const UObject& Context, const FCourse& Course);
+	/** Hosts a race: friends join the player's game through BeaconBox. */
+	static void HostRace(const UObject& Context, const FCourse& Course);
 };
 
 /** Somebody in the menu: has the mouse and no robot. */

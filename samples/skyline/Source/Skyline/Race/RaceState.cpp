@@ -65,6 +65,7 @@ void ARunnerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ARunnerState, Falls);
 	DOREPLIFETIME(ARunnerState, FinishTime);
 	DOREPLIFETIME(ARunnerState, ColorNumber);
+	DOREPLIFETIME(ARunnerState, bAdmin);
 }
 
 void ARaceState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -75,6 +76,7 @@ void ARaceState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ARaceState, StartedAt);
 	DOREPLIFETIME(ARaceState, Places);
 	DOREPLIFETIME(ARaceState, bPassword);
+	DOREPLIFETIME(ARaceState, bHostedByPlayer);
 }
 
 void ARaceState::BeginPlay()

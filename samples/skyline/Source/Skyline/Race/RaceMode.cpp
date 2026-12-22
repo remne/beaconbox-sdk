@@ -3,7 +3,10 @@
 #include "Race/RaceMode.h"
 
 #include "BeaconBox/RaceServer.h"
+#include "BeaconBoxServer.h"
+#include "Course/Courses.h"
 #include "Engine/World.h"
+#include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -25,6 +28,8 @@ ARaceMode::ARaceMode()
 	// For tests on one's own PC, with a server that has no key.
 	bAllowWithoutTicket = FParse::Param(FCommandLine::Get(), TEXT("AllowWithoutTicket"));
 #endif
+	// A dedicated server without a key, outside the server list (FR-SDK-23).
+	bRunWithoutKey = FParse::Param(FCommandLine::Get(), TEXT("Unlisted"));
 }
 
 ARaceState& ARaceMode::Race() const
@@ -36,6 +41,35 @@ void ARaceMode::PrepareServerInfo(FBeaconBoxServerInfo& Info)
 {
 	URaceServer::Describe(Info);
 	Race().SetPlaces(Info.MaxPlayers, !Info.Password.IsEmpty());
+	Race().SetHostedByPlayer(GetNetMode() == NM_ListenServer);
+}
+
+void ARaceMode::PreLoginAsync(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, const FOnPreLoginCompleteDelegate& OnComplete)
+{
+	if (Race().IsInMatch())
+	{
+		OnComplete.ExecuteIfBound(TEXT("A race is on. Join when it ends."));
+		return;
+	}
+	Super::PreLoginAsync(Options, Address, UniqueId, OnComplete);
+}
+
+void ARaceMode::Kick(ARunnerState& Runner)
+{
+	APlayerController* Player = Cast<APlayerController>(Runner.GetOwningController());
+	if (Player != nullptr && !Player->IsLocalController() && GameSession != nullptr)
+	{
+		GameSession->KickPlayer(Player, NSLOCTEXT("Skyline", "Kicked", "An admin sent you away."));
+	}
+}
+
+void ARaceMode::NextCourse()
+{
+	const TArray<FCourse>& All = Courses::All();
+	const int32 Here = All.IndexOfByPredicate([this](const FCourse& Course) { return &Course == &Courses::Of(*GetWorld()); });
+	const FCourse& Next = All[(Here + 1) % All.Num()];
+	const TCHAR* Listen = GetNetMode() == NM_ListenServer ? TEXT("?listen") : TEXT("");
+	GetWorld()->ServerTravel(FString::Printf(TEXT("%s?game=Race%s"), *Next.Map.ToString(), Listen));
 }
 
 void ARaceMode::PostLogin(APlayerController* Player)
@@ -50,6 +84,8 @@ void ARaceMode::PostLogin(APlayerController* Player)
 			++Number;
 		}
 		State->ColorNumber = Number;
+		const UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+		State->bAdmin = Server != nullptr && Server->IsRunning() && Server->IsAdmin(Player);
 	}
 	Super::PostLogin(Player);
 }

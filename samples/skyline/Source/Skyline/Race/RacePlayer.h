@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerController.h"
 #include "RacePlayer.generated.h"
 
+class ARunnerState;
 class SWidget;
 
 /** A player, with the camera of the race and the pause menu. */
@@ -15,6 +16,14 @@ class SKYLINE_API ARacePlayer : public APlayerController
 
 public:
 	ARacePlayer();
+
+	/** For admins: the server sends the runner away. */
+	UFUNCTION(Server, Reliable)
+	void ServerKick(ARunnerState* Runner);
+
+	/** For admins: everybody goes on to the next course. */
+	UFUNCTION(Server, Reliable)
+	void ServerNextCourse();
 
 protected:
 	virtual void SetupInputComponent() override;

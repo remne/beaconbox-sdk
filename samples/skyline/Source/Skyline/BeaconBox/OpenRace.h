@@ -10,6 +10,9 @@ class ARaceState;
 /**
  * The Join button that friends see on the player in BeaconBox. It is there
  * while the player is on a server with a free place and lets friends join.
+ * During a race friends see it greyed out, with "Match in progress". On a
+ * race that a player hosts, only the host's friends see the button: the
+ * host chose to show them the address.
  */
 UCLASS()
 class SKYLINE_API UOpenRace : public UPlayerFeature

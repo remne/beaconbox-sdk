@@ -40,7 +40,8 @@ void URaceServer::OnWorldBeginPlay(UWorld& World)
 {
 	Super::OnWorldBeginPlay(World);
 	ARaceState* Race = World.GetGameState<ARaceState>();
-	if (World.GetNetMode() != NM_DedicatedServer || Race == nullptr)
+	const bool bServer = World.GetNetMode() == NM_DedicatedServer || World.GetNetMode() == NM_ListenServer;
+	if (!bServer || Race == nullptr)
 	{
 		return;
 	}
@@ -69,12 +70,16 @@ void URaceServer::Deinitialize()
 
 void URaceServer::PhaseChanged(ERacePhase Phase)
 {
-	if (!UBeaconBoxServer::Get()->IsRunning())
+	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+	if (!Server->IsRunning())
 	{
 		return;
 	}
 	ShowTag(Phase == ERacePhase::Racing ? RacingTag : WaitingTag);
-	if (Phase == ERacePhase::Results)
+	// Friends see Join greyed out until the results.
+	Server->SetInMatch(GetWorld()->GetGameState<ARaceState>()->IsInMatch());
+	// Only a server with a key may report: BeaconBox knows who runs it.
+	if (Phase == ERacePhase::Results && Server->GetKind() == EBeaconBoxServerKind::Listed)
 	{
 		ReportWinner();
 	}

@@ -44,6 +44,10 @@ public:
 	UPROPERTY(Replicated)
 	int32 ColorNumber = 0;
 
+	/** May kick runners and change the course: see the server's -Admins=, or the host. */
+	UPROPERTY(Replicated)
+	bool bAdmin = false;
+
 	FLinearColor GetColor() const;
 	bool HasFinished() const { return FinishTime > 0; }
 	/** Server only. */
@@ -91,6 +95,11 @@ public:
 
 	/** Most runners on this server, and whether it has a password; alone there is one place. Server only. */
 	void SetPlaces(int32 NewPlaces, bool bNewPassword);
+	/** A player's game is the server, and the player races in it. */
+	void SetHostedByPlayer(bool bValue) { bHostedByPlayer = bValue; }
+	bool IsHostedByPlayer() const { return bHostedByPlayer; }
+	/** A race is on, which nobody can join (FR-SDK-23, Match in progress). */
+	bool IsInMatch() const { return Phase == ERacePhase::Countdown || Phase == ERacePhase::Racing; }
 	int32 GetPlaces() const { return Places; }
 	bool HasPassword() const { return bPassword; }
 
@@ -122,6 +131,8 @@ private:
 	int32 Places = 1;
 	UPROPERTY(Replicated)
 	bool bPassword = false;
+	UPROPERTY(Replicated)
+	bool bHostedByPlayer = false;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ACheckpoint>> Checkpoints;

@@ -37,6 +37,9 @@ All code that talks to BeaconBox is in `Source/Skyline/BeaconBox`, one small cla
 | Leaderboards | `BeaconBox/Leaderboard` | `SubmitScore`, `GetLeaderboard` |
 | Cloud saves | `BeaconBox/GhostSaves` | `CloudWrite`, `CloudRead`, `CloudList`, `CloudDelete` |
 | A dedicated server | `BeaconBox/RaceServer` and `Race/RaceMode` | `ABeaconBoxGameMode`, `UBeaconBoxServer` |
+| To host a race for friends | `Menu/MenuMode` (`HostRace`), `Race/RaceHud` | A listen server, `OnHostUnreachable` |
+| *Match in progress* while a race is on | `BeaconBox/RaceServer`, `BeaconBox/OpenRace` | `SetInMatch`, `SetJoinable` |
+| Admins who kick runners and change the course | `Race/RacePlayer`, `Menu/AdminPage` | `IsAdmin` |
 
 Each of these classes except the last is a game instance subsystem with the parent `BeaconBox/PlayerFeature`, which leaves them out on a dedicated server.
 
@@ -50,6 +53,14 @@ The rest of the game:
 | `Runner` | The robot: movement, look, effects and sounds |
 | `Course` | The pieces of a course, its obstacles, the list of courses, and the traffic in the sky |
 | `Menu`, `UI` | The menu in Slate, and what all its pages share |
+
+## Host a race
+
+Next to each course in **Courses**, **Host** starts a race that your friends join through BeaconBox: your game is the server, and you race in it. It needs the game's setting **Players can host in the game** under **Publishing Studio › Multiplayer**.
+
+Friends reach you over the internet, so forward UDP ports `7777` and `7778` in your router to your computer. When a friend cannot reach you, the race says so. You are the admin: the pause menu has a page to send runners away and to go on to the next course.
+
+Nobody can join during a race: friends see **Join** greyed out with *Match in progress* until the results. A race hosted this way does not count for the leaderboards, because only a server with a key reports who won.
 
 ## Run a server
 
@@ -69,8 +80,13 @@ For the other course, write `/Game/Courses/Nightfall`.
 | `-ServerAddress` | | Where players connect, if it is not the address that BeaconBox sees the server at. `127.0.0.1` for a test on one PC |
 | `-port` | `7777` | UDP. The next port, also UDP, answers pings |
 | `-AllowWithoutTicket` | | Lets anybody in, for tests on your own PC without a key. Not in shipping builds |
+| `-Unlisted` | | Runs without a key, outside the server list. Needs `-GameId` |
+| `-GameId` | | The game's ID from Publishing Studio, for `-Unlisted` |
+| `-Admins` | | BeaconBox user IDs, separated by commas: they can send runners away and change the course |
 
 Set a password with the environment variable `SKYLINE_SERVER_PASSWORD`.
+
+**Without a key**, with `-Unlisted`, anyone can run a server, if the game's setting **Friends can join players on unregistered servers** is on. It is not in the server list. Players connect to its address, and their friends then see **Join** on them. It checks tickets with BeaconBox's public keys and reports no winners. Copy your user ID for `-Admins` from your profile in BeaconBox.
 
 To build a server without the editor you need Unreal Engine from its source code; the version from the Epic Games Launcher cannot do it.
 

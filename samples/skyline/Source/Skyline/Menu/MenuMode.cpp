@@ -36,6 +36,12 @@ void AMenuMode::StartRace(const UObject& Context, const FCourse& Course)
 	UGameplayStatics::OpenLevel(&Context, Course.Map, true, TEXT("game=Race"));
 }
 
+void AMenuMode::HostRace(const UObject& Context, const FCourse& Course)
+{
+	// A listen server: ABeaconBoxGameMode makes it joinable for friends.
+	UGameplayStatics::OpenLevel(&Context, Course.Map, true, TEXT("game=Race?listen"));
+}
+
 AMenuPlayer::AMenuPlayer()
 {
 	PlayerCameraManagerClass = AMenuCamera::StaticClass();

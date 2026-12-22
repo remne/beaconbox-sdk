@@ -7,9 +7,12 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Menu/AdminPage.h"
 #include "Menu/FriendsPage.h"
 #include "Menu/MenuMode.h"
 #include "Menu/SettingsPage.h"
+#include "Race/RacePlayer.h"
+#include "Race/RaceState.h"
 #include "UI/Look.h"
 
 #define LOCTEXT_NAMESPACE "Skyline"
@@ -29,6 +32,12 @@ void SPauseScreen::Construct(const FArguments& Arguments, APlayerController& InP
 		AddButton(
 			TAttribute<FText>::CreateLambda([OpenRace] { return OpenRace->DoFriendsJoin() ? LOCTEXT("JoinOn", "FRIENDS CAN JOIN") : LOCTEXT("JoinOff", "FRIENDS CANNOT JOIN"); }),
 			[OpenRace] { OpenRace->SetFriendsJoin(!OpenRace->DoFriendsJoin()); });
+		const ARunnerState* Me = InPlayer.GetPlayerState<ARunnerState>();
+		ARacePlayer* Racer = Cast<ARacePlayer>(&InPlayer);
+		if (Me != nullptr && Me->bAdmin && Racer != nullptr)
+		{
+			AddPage(LOCTEXT("Admin", "ADMIN"), [this, Racer] { return SNew(SAdminPage, *Racer, *Look); });
+		}
 	}
 	AddPage(LOCTEXT("Settings", "SETTINGS"), [this, &InPlayer] { return SNew(SSettingsPage, *InPlayer.GetWorld(), *Look); });
 	AddButton(LOCTEXT("Leave", "LEAVE"), [this]

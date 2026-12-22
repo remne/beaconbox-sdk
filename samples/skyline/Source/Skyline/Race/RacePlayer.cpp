@@ -7,12 +7,42 @@
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "InputCoreTypes.h"
+#include "BeaconBoxServer.h"
 #include "Menu/PauseScreen.h"
 #include "Race/RaceCamera.h"
+#include "Race/RaceMode.h"
+#include "Race/RaceState.h"
+
+namespace
+{
+	/** The rules, if this player may change them: the server asks BeaconBox's SDK. */
+	ARaceMode* AdminsRules(const ARacePlayer& Player)
+	{
+		const UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+		const bool bAdmin = Server != nullptr && Server->IsRunning() && Server->IsAdmin(&Player);
+		return bAdmin ? Player.GetWorld()->GetAuthGameMode<ARaceMode>() : nullptr;
+	}
+}
 
 ARacePlayer::ARacePlayer()
 {
 	PlayerCameraManagerClass = ARaceCamera::StaticClass();
+}
+
+void ARacePlayer::ServerKick_Implementation(ARunnerState* Runner)
+{
+	if (ARaceMode* Rules = AdminsRules(*this); Rules != nullptr && Runner != nullptr)
+	{
+		Rules->Kick(*Runner);
+	}
+}
+
+void ARacePlayer::ServerNextCourse_Implementation()
+{
+	if (ARaceMode* Rules = AdminsRules(*this))
+	{
+		Rules->NextCourse();
+	}
 }
 
 void ARacePlayer::SetupInputComponent()

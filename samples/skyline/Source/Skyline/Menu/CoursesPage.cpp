@@ -28,6 +28,10 @@ void SCoursesPage::Construct(const FArguments& Arguments, APlayerController& InP
 	{
 		Rows->AddSlot().AutoHeight().Padding(0, 0, 0, 44)[ MakeCourse(Course) ];
 	}
+	Rows->AddSlot().AutoHeight()
+	[
+		Parts::Note(*Look, LOCTEXT("HostNote", "HOST races with your friends: they join you through BeaconBox. Forward UDP ports 7777 and 7778 in your router to this computer."))
+	];
 	ChildSlot[ Rows ];
 }
 
@@ -51,6 +55,17 @@ TSharedRef<SWidget> SCoursesPage::MakeCourse(const FCourse& Course)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
 				Parts::Line(*Look, TAttribute<FText>::CreateLambda([this, &Course] { return GetBest(Course); }), TabText, ULook::Quiet)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(32, 0, 0, 0)
+			[
+				SNew(SMenuButton, *Look).Height(TabText).Text(LOCTEXT("Host", "HOST"))
+				.OnPressed_Lambda([this, &Course]
+				{
+					if (Player.IsValid())
+					{
+						AMenuMode::HostRace(*Player, Course);
+					}
+				})
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(16, 4, 0, 0)[ Parts::Note(*Look, Course.About) ];
