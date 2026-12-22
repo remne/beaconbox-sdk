@@ -6,3 +6,5 @@ Saved/
 *.sln
 *.slnx
 .vs/
+# Written by Unreal when it cooks; holds paths of the PC
+Build/Windows/FileOpenOrder/
