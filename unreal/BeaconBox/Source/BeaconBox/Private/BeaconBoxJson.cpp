@@ -160,6 +160,9 @@ TArray<FBeaconBoxServerEntry> BeaconBoxJson::ReadServers(const FJsonObject& Json
 		Server.Ping = Number<int32>(Item, TEXT("ping_ms"), -1);
 		Server.Friends = Number<int32>(Item, TEXT("friends"));
 		Server.bFavorite = Flag(Item, TEXT("favorite"));
+		Server.Operator = Text(Item, TEXT("operator")) == TEXT("community")
+			? EBeaconBoxServerOperator::Community
+			: EBeaconBoxServerOperator::Official;
 	});
 	Total = Number<int32>(Json, TEXT("total"));
 	return Servers;
@@ -247,6 +250,11 @@ FString BeaconBoxJson::Write(const FBeaconBoxServerQuery& Query)
 		Writer.WriteValue(TEXT("not_full"), Query.bNotFull);
 		Writer.WriteValue(TEXT("not_empty"), Query.bNotEmpty);
 		Writer.WriteValue(TEXT("no_password"), Query.bNoPassword);
+		if (Query.Operator != EBeaconBoxServerOperator::Any)
+		{
+			Writer.WriteValue(TEXT("operator"),
+				Query.Operator == EBeaconBoxServerOperator::Community ? TEXT("community") : TEXT("official"));
+		}
 		Writer.WriteValue(TEXT("sort"), SortName(Query.Sort));
 		Writer.WriteValue(TEXT("friends_first"), Query.bFriendsFirst);
 		Writer.WriteValue(TEXT("page"), FMath::Max(0, Query.Page));

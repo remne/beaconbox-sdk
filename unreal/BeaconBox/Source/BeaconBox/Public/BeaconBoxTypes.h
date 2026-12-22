@@ -110,6 +110,18 @@ enum class EBeaconBoxServerSort : uint8
 	Name
 };
 
+/** Who runs a listed server. */
+UENUM(BlueprintType)
+enum class EBeaconBoxServerOperator : uint8
+{
+	/** In a query: either. */
+	Any,
+	/** The game's team, with a developer key: marked Official. */
+	Official,
+	/** A player, with a player key: marked Community. */
+	Community
+};
+
 /** Filters and order of a server list. An empty text matches everything. */
 USTRUCT(BlueprintType)
 struct BEACONBOX_API FBeaconBoxServerQuery
@@ -144,6 +156,10 @@ struct BEACONBOX_API FBeaconBoxServerQuery
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeaconBox")
 	bool bNoPassword = false;
+
+	/** Only official or only community servers. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeaconBox")
+	EBeaconBoxServerOperator Operator = EBeaconBoxServerOperator::Any;
 
 	/** That of the installed build when empty. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeaconBox")
@@ -214,6 +230,10 @@ struct BEACONBOX_API FBeaconBoxServerEntry
 
 	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
 	bool bFavorite = false;
+
+	/** Official or Community: show it once some servers are run by players. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	EBeaconBoxServerOperator Operator = EBeaconBoxServerOperator::Official;
 
 	/** Address and port, as JoinServer takes them. */
 	FString Connect() const;

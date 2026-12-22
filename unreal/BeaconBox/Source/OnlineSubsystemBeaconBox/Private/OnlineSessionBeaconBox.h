@@ -28,10 +28,13 @@ public:
 };
 
 /**
- * Sessions are dedicated servers.
+ * Sessions are servers.
  *
- * - CreateSession on a dedicated server puts it into BeaconBox's server list.
- *   Players cannot host: CreateSession fails in their game.
+ * - CreateSession on a dedicated server puts it into BeaconBox's server list,
+ *   or runs it outside the list without a key in BEACONBOX_SERVER_KEY.
+ * - CreateSession in a player's game makes it a listen server that friends
+ *   join through BeaconBox. With bAllowJoinInProgress off, StartSession shows
+ *   them Match in progress until EndSession.
  * - FindSessions reads the server list.
  * - JoinSession gets a ticket, which GetResolvedConnectString puts into the
  *   address. The server needs ABeaconBoxGameMode, which checks it.
@@ -84,7 +87,7 @@ public:
 	virtual bool UnregisterPlayers(FName SessionName, const TArray<FUniqueNetIdRef>& Players) override;
 	virtual void RegisterLocalPlayer(const FUniqueNetId& PlayerId, FName SessionName, const FOnRegisterLocalPlayerCompleteDelegate& Delegate) override;
 	virtual void UnregisterLocalPlayer(const FUniqueNetId& PlayerId, FName SessionName, const FOnUnregisterLocalPlayerCompleteDelegate& Delegate) override;
-	virtual int32 GetNumSessions() override { return Sessions.Num(); }
+	virtual int32 GetNumSessions() override { return Sessions.Num() + LanSessions.Num(); }
 	virtual void DumpSessionState() override;
 
 	/** Hands a join chosen in BeaconBox to the game, once it listens. */
@@ -96,9 +99,28 @@ private:
 	FBeaconBoxServerInfo InfoOf(const FOnlineSessionSettings& Settings) const;
 	const FNamedOnlineSession* Find(FName SessionName) const;
 
+	/**
+	 * LAN games are the engine's own: LAN hosting and LAN searches
+	 * go to the LAN beacon of the Null subsystem, and its answers come back as
+	 * this interface's. Null when the OnlineSubsystemNull plugin is off.
+	 */
+	static IOnlineSessionPtr Lan();
+	bool IsLan(FName SessionName) const { return LanSessions.Contains(SessionName); }
+	/** A search result of the LAN beacon, not of BeaconBox. */
+	static bool IsLanResult(const FOnlineSessionSearchResult& Result);
+	bool CreateLan(int32 HostingPlayerNum, FName SessionName, const FOnlineSessionSettings& Settings);
+	bool FindLan(int32 SearchingPlayerNum, const TSharedRef<FOnlineSessionSearch>& SearchSettings);
+	bool JoinLan(int32 LocalUserNum, FName SessionName, const FOnlineSessionSearchResult& DesiredSession);
+	/** Passes the LAN beacon's answers on, once. */
+	void RelayLan(IOnlineSession& Null);
+
 	FOnlineSubsystemBeaconBox& Subsystem;
 	FOnlineIdentityBeaconBoxRef Identity;
 	/** Shared pointers, because games keep the plain ones. */
 	TArray<TSharedRef<FNamedOnlineSession>> Sessions;
 	TSharedPtr<FOnlineSessionSearch> Search;
+	/** The sessions the LAN beacon holds. */
+	TSet<FName> LanSessions;
+	bool bLanSearch = false;
+	bool bLanRelayed = false;
 };

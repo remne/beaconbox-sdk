@@ -77,6 +77,11 @@ const FNamedOnlineSession* FOnlineSessionBeaconBox::Find(FName SessionName) cons
 
 FNamedOnlineSession* FOnlineSessionBeaconBox::GetNamedSession(FName SessionName)
 {
+	if (IsLan(SessionName))
+	{
+		IOnlineSessionPtr Null = Lan();
+		return Null.IsValid() ? Null->GetNamedSession(SessionName) : nullptr;
+	}
 	return const_cast<FNamedOnlineSession*>(Find(SessionName));
 }
 
@@ -107,6 +112,11 @@ bool FOnlineSessionBeaconBox::HasPresenceSession()
 
 EOnlineSessionState::Type FOnlineSessionBeaconBox::GetSessionState(FName SessionName) const
 {
+	if (IsLan(SessionName))
+	{
+		IOnlineSessionPtr Null = Lan();
+		return Null.IsValid() ? Null->GetSessionState(SessionName) : EOnlineSessionState::NoSession;
+	}
 	const FNamedOnlineSession* Session = Find(SessionName);
 	return Session != nullptr ? Session->SessionState : EOnlineSessionState::NoSession;
 }
@@ -124,22 +134,37 @@ FBeaconBoxServerInfo FOnlineSessionBeaconBox::InfoOf(const FOnlineSessionSetting
 	const FString NetVersion = TextOf(Settings, SETTING_BEACONBOX_NETVERSION);
 	Info.NetVersion = NetVersion.IsEmpty() ? Info.NetVersion : NetVersion;
 	Info.GamePort = GetPortFromNetDriver(Subsystem.GetInstanceName());
-	Info.QueryPort = Info.GamePort + 1;
+	// 0: the system picks a free one.
+	Info.QueryPort = Info.GamePort == 0 ? 0 : Info.GamePort + 1;
 	return Info;
 }
 
-bool FOnlineSessionBeaconBox::CreateSession(int32, FName SessionName, const FOnlineSessionSettings& NewSessionSettings)
+bool FOnlineSessionBeaconBox::CreateSession(int32 HostingPlayerNum, FName SessionName, const FOnlineSessionSettings& NewSessionSettings)
 {
+	if (NewSessionSettings.bIsLANMatch)
+	{
+		return CreateLan(HostingPlayerNum, SessionName, NewSessionSettings);
+	}
 	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
-	FBeaconBoxResult Result{ EBeaconBoxError::Unsupported, TEXT("only dedicated servers host sessions") };
+	FBeaconBoxResult Result{ EBeaconBoxError::Unsupported, TEXT("the BeaconBox server part is missing") };
 	if (Find(SessionName) != nullptr)
 	{
 		Result.Message = TEXT("there is a session of this name");
 	}
-	else if (Subsystem.IsDedicated() && Server != nullptr)
+	else if (Server != nullptr && Server->IsRunning())
 	{
+		Result = Server->Update(InfoOf(NewSessionSettings));
+	}
+	else if (Server != nullptr && !Subsystem.IsDedicated())
+	{
+		// The player's own game: a listen server for friends.
+		Result = Server->StartListen(InfoOf(NewSessionSettings));
+	}
+	else if (Server != nullptr)
+	{
+		const bool bKey = !FPlatformMisc::GetEnvironmentVariable(TEXT("BEACONBOX_SERVER_KEY")).IsEmpty();
 		const FBeaconBoxServerInfo Info = InfoOf(NewSessionSettings);
-		Result = Server->IsRunning() ? Server->Update(Info) : Server->Start(Info);
+		Result = bKey ? Server->Start(Info) : Server->StartUnlisted(Info);
 	}
 	if (Result.IsOk())
 	{
@@ -161,11 +186,21 @@ bool FOnlineSessionBeaconBox::CreateSession(const FUniqueNetId&, FName SessionNa
 
 bool FOnlineSessionBeaconBox::StartSession(FName SessionName)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->StartSession(SessionName);
+	}
 	FNamedOnlineSession* Session = GetNamedSession(SessionName);
 	const bool bStarted = Session != nullptr && (Session->SessionState == EOnlineSessionState::Pending || Session->SessionState == EOnlineSessionState::Ended);
 	if (bStarted)
 	{
 		Session->SessionState = EOnlineSessionState::InProgress;
+		UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+		if (Session->bHosting && !Session->SessionSettings.bAllowJoinInProgress && Server != nullptr)
+		{
+			// Friends see Match in progress until the session ends.
+			Server->SetInMatch(true);
+		}
 	}
 	TriggerOnStartSessionCompleteDelegates(SessionName, bStarted);
 	return bStarted;
@@ -173,6 +208,10 @@ bool FOnlineSessionBeaconBox::StartSession(FName SessionName)
 
 bool FOnlineSessionBeaconBox::UpdateSession(FName SessionName, FOnlineSessionSettings& UpdatedSessionSettings, bool bShouldRefreshOnlineData)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->UpdateSession(SessionName, UpdatedSessionSettings, bShouldRefreshOnlineData);
+	}
 	FNamedOnlineSession* Session = GetNamedSession(SessionName);
 	bool bUpdated = Session != nullptr;
 	if (bUpdated)
@@ -189,11 +228,20 @@ bool FOnlineSessionBeaconBox::UpdateSession(FName SessionName, FOnlineSessionSet
 
 bool FOnlineSessionBeaconBox::EndSession(FName SessionName)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->EndSession(SessionName);
+	}
 	FNamedOnlineSession* Session = GetNamedSession(SessionName);
 	const bool bEnded = Session != nullptr && Session->SessionState == EOnlineSessionState::InProgress;
 	if (bEnded)
 	{
 		Session->SessionState = EOnlineSessionState::Ended;
+		UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+		if (Session->bHosting && Server != nullptr)
+		{
+			Server->SetInMatch(false);
+		}
 	}
 	TriggerOnEndSessionCompleteDelegates(SessionName, bEnded);
 	return bEnded;
@@ -201,6 +249,10 @@ bool FOnlineSessionBeaconBox::EndSession(FName SessionName)
 
 bool FOnlineSessionBeaconBox::DestroySession(FName SessionName, const FOnDestroySessionCompleteDelegate& CompletionDelegate)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->DestroySession(SessionName, CompletionDelegate);
+	}
 	const FNamedOnlineSession* Session = Find(SessionName);
 	const bool bFound = Session != nullptr;
 	if (bFound)
@@ -219,6 +271,10 @@ bool FOnlineSessionBeaconBox::DestroySession(FName SessionName, const FOnDestroy
 
 bool FOnlineSessionBeaconBox::IsPlayerInSession(FName SessionName, const FUniqueNetId& UniqueId)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->IsPlayerInSession(SessionName, UniqueId);
+	}
 	const FNamedOnlineSession* Session = Find(SessionName);
 	return Session != nullptr && Session->RegisteredPlayers.ContainsByPredicate([&UniqueId](const FUniqueNetIdRef& Player) { return *Player == UniqueId; });
 }
@@ -240,8 +296,12 @@ bool FOnlineSessionBeaconBox::CancelMatchmaking(const FUniqueNetId&, FName Sessi
 	return CancelMatchmaking(0, SessionName);
 }
 
-bool FOnlineSessionBeaconBox::FindSessions(int32, const TSharedRef<FOnlineSessionSearch>& SearchSettings)
+bool FOnlineSessionBeaconBox::FindSessions(int32 SearchingPlayerNum, const TSharedRef<FOnlineSessionSearch>& SearchSettings)
 {
+	if (SearchSettings->bIsLanQuery)
+	{
+		return FindLan(SearchingPlayerNum, SearchSettings);
+	}
 	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
 	if (BeaconBox == nullptr || Search.IsValid())
 	{
@@ -309,6 +369,10 @@ bool FOnlineSessionBeaconBox::FindSessionById(const FUniqueNetId&, const FUnique
 
 bool FOnlineSessionBeaconBox::CancelFindSessions()
 {
+	if (bLanSearch)
+	{
+		return Lan()->CancelFindSessions();
+	}
 	const bool bSearching = Search.IsValid();
 	if (bSearching)
 	{
@@ -365,14 +429,14 @@ bool FOnlineSessionBeaconBox::Join(FName SessionName, const FOnlineSessionSearch
 	return true;
 }
 
-bool FOnlineSessionBeaconBox::JoinSession(int32, FName SessionName, const FOnlineSessionSearchResult& DesiredSession)
+bool FOnlineSessionBeaconBox::JoinSession(int32 LocalUserNum, FName SessionName, const FOnlineSessionSearchResult& DesiredSession)
 {
-	return Join(SessionName, DesiredSession);
+	return IsLanResult(DesiredSession) ? JoinLan(LocalUserNum, SessionName, DesiredSession) : Join(SessionName, DesiredSession);
 }
 
 bool FOnlineSessionBeaconBox::JoinSession(const FUniqueNetId&, FName SessionName, const FOnlineSessionSearchResult& DesiredSession)
 {
-	return Join(SessionName, DesiredSession);
+	return JoinSession(0, SessionName, DesiredSession);
 }
 
 bool FOnlineSessionBeaconBox::FindFriendSession(int32 LocalUserNum, const FUniqueNetId&)
@@ -423,8 +487,12 @@ bool FOnlineSessionBeaconBox::SendSessionInviteToFriends(const FUniqueNetId&, FN
 	return SendSessionInviteToFriends(0, SessionName, Friends);
 }
 
-bool FOnlineSessionBeaconBox::GetResolvedConnectString(FName SessionName, FString& ConnectInfo, FName)
+bool FOnlineSessionBeaconBox::GetResolvedConnectString(FName SessionName, FString& ConnectInfo, FName PortType)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->GetResolvedConnectString(SessionName, ConnectInfo, PortType);
+	}
 	const FNamedOnlineSession* Session = Find(SessionName);
 	const FOnlineSessionInfoBeaconBox* Info = Session != nullptr ? InfoIn(*Session) : nullptr;
 	if (Info == nullptr || Info->TravelUrl.IsEmpty())
@@ -435,8 +503,13 @@ bool FOnlineSessionBeaconBox::GetResolvedConnectString(FName SessionName, FStrin
 	return true;
 }
 
-bool FOnlineSessionBeaconBox::GetResolvedConnectString(const FOnlineSessionSearchResult& SearchResult, FName, FString& ConnectInfo)
+bool FOnlineSessionBeaconBox::GetResolvedConnectString(const FOnlineSessionSearchResult& SearchResult, FName PortType, FString& ConnectInfo)
 {
+	if (IsLanResult(SearchResult))
+	{
+		IOnlineSessionPtr Null = Lan();
+		return Null.IsValid() && Null->GetResolvedConnectString(SearchResult, PortType, ConnectInfo);
+	}
 	// Without a ticket: good for showing it, not for joining.
 	const FOnlineSessionInfoBeaconBox* Info = InfoIn(SearchResult.Session);
 	ConnectInfo = Info != nullptr ? Info->Connect : FString();
@@ -454,8 +527,12 @@ bool FOnlineSessionBeaconBox::RegisterPlayer(FName SessionName, const FUniqueNet
 	return RegisterPlayers(SessionName, { PlayerId.AsShared() }, bWasInvited);
 }
 
-bool FOnlineSessionBeaconBox::RegisterPlayers(FName SessionName, const TArray<FUniqueNetIdRef>& Players, bool)
+bool FOnlineSessionBeaconBox::RegisterPlayers(FName SessionName, const TArray<FUniqueNetIdRef>& Players, bool bWasInvited)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->RegisterPlayers(SessionName, Players, bWasInvited);
+	}
 	// BeaconBox knows them from their tickets; this list is for the game.
 	FNamedOnlineSession* Session = GetNamedSession(SessionName);
 	if (Session != nullptr)
@@ -480,6 +557,10 @@ bool FOnlineSessionBeaconBox::UnregisterPlayer(FName SessionName, const FUniqueN
 
 bool FOnlineSessionBeaconBox::UnregisterPlayers(FName SessionName, const TArray<FUniqueNetIdRef>& Players)
 {
+	if (IsLan(SessionName))
+	{
+		return Lan()->UnregisterPlayers(SessionName, Players);
+	}
 	FNamedOnlineSession* Session = GetNamedSession(SessionName);
 	if (Session != nullptr)
 	{

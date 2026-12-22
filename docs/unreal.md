@@ -56,6 +56,8 @@ BeaconBox->ListServers(Query, FBeaconBoxServersRead::CreateUObject(this, &UMyMen
 BeaconBox->JoinServer(Player, Server.Connect(), Server.ServerId, Password, FBeaconBoxDone::CreateUObject(this, &UMyMenu::JoinDone));
 ```
 
+If players run some of the servers, `Server.Operator` says *Official* or *Community*: show it, and offer `Query.Operator` as a filter.
+
 `JoinServer` gets a ticket and travels to the server. `JoinDone` is called before the travel, or with the reason why there is none. What goes wrong later, such as a wrong password, comes from Unreal: listen to `GEngine->OnNetworkFailure()`.
 
 ## Friends who join
@@ -79,8 +81,26 @@ Friends get the **Join** button in one of two ways:
 
 ```cpp
 BeaconBox->SetJoinable(TEXT("203.0.113.7:7777"), 3, 8, false);  // address, players, places, password
+BeaconBox->SetJoinable(TEXT("203.0.113.7:7777"), 3, 8, false, true);  // a match is on: Join is greyed out
 BeaconBox->ClearJoinable();
 ```
+
+## Hosting a game for friends
+
+With **Players can host in the game** on in the Studio, a player's game can be a listen server. Open the level with `?listen`, and `ABeaconBoxGameMode` does the rest: it makes the player joinable with the game's port, checks the tickets of those who join, and keeps the number of players up to date. The host is an admin.
+
+```cpp
+UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/Harbor"), true, TEXT("listen"));
+```
+
+`CreateSession` of the Online Subsystem in a player's game does the same.
+
+- **Match in progress:** `UBeaconBoxServer::Get()->SetInMatch(true)` when a match starts, `false` when the server waits again. A session with `bAllowJoinInProgress` off does this by itself between `StartSession` and `EndSession`.
+- **Ports:** friends need UDP to the game's port and the one after it. `UBeaconBoxSubsystem::OnHostUnreachable` tells the host that a friend got no answer: show which ports to forward.
+- `bHostListenServer = false` on the game mode turns it off.
+- **Without the internet:** `bAllowUnverifiedLan = true` on the game mode lets players from the local network, or from the same PC, in without a ticket (see [A LAN party without the internet](README.md#servers-run-by-players)). `JoinServer` travels without one by itself when the player's BeaconBox is offline. `UBeaconBoxServer::Get()->IsVerified(Controller)` is false for such players. They are never admins, and `ReportProgress` refuses them. A game mode with another parent passes the `Address` of `PreLoginAsync` to `CheckLogin`.
+
+Without the game mode: `UBeaconBoxServer::StartListen`, or `HostGame` and `VerifyTicket` of the subsystem.
 
 `ListFriends` and `InviteFriend` are for a friends list in your own menu.
 
@@ -166,6 +186,17 @@ Server->Update(Info);
 
 `OnRegistered`, `OnOutOfReach`, `OnRefused` and `OnClosed` tell how the server stands with BeaconBox. `OnPlayerReported` is the answer to `ReportProgress`.
 
+**Admins** come from `-Admins=id1,id2` on the command line, or `BEACONBOX_SERVER_ADMINS`. `Server->IsAdmin(Controller)` says whether a player may manage the server; the host of a listen server always may. `AddAdmin` adds one.
+
+**Without a key**, if **Friends can join players on unregistered servers** is on: set `bRunWithoutKey` on the game mode, and give the server your game's ID with `-GameId=` or in `DefaultEngine.ini`:
+
+```ini
+[OnlineSubsystemBeaconBox]
+GameId=01J...
+```
+
+Without `BEACONBOX_SERVER_KEY` the server then starts outside the list (`StartUnlisted`). `OnReady` follows once it has BeaconBox's public keys. It can't report progress. Players connect to its address, and their games call `SetJoinable`, so that friends can follow them.
+
 If your game mode needs another parent, call the functions of `UBeaconBoxServer` yourself. Their comments say where.
 
 **Building a server:** Unreal Engine from the Epic Games Launcher cannot build dedicated servers; you need the engine's source code for that. To test with the Launcher's version, start the editor as a server:
@@ -187,7 +218,7 @@ DefaultPlatformService=BeaconBox
 |---|---|
 | Identity | The player is logged in from the start. `GetAuthToken` is a ticket |
 | Friends, Presence | The friends list and the status text |
-| Sessions | `FindSessions` is the server list. `CreateSession` works on dedicated servers only |
+| Sessions | `FindSessions` is the server list. `CreateSession` registers a dedicated server, or hosts a listen server in a player's game. LAN sessions (`bIsLANMatch`, `bIsLanQuery`) go to Unreal's own LAN helper and never reach BeaconBox |
 | External UI | Opens the friends list of BeaconBox, to invite |
 | Achievements, Stats, Leaderboards, User Cloud | As described above |
 

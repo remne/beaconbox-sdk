@@ -25,7 +25,9 @@ void ABeaconBoxGameMode::StartPlay()
 {
 	Super::StartPlay();
 	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
-	if (!bRegisterServer || GetNetMode() != NM_DedicatedServer || Server == nullptr)
+	const bool bDedicated = GetNetMode() == NM_DedicatedServer && bRegisterServer;
+	const bool bListen = GetNetMode() == NM_ListenServer && bHostListenServer;
+	if (Server == nullptr || !(bDedicated || bListen))
 	{
 		return;
 	}
@@ -34,13 +36,42 @@ void ABeaconBoxGameMode::StartPlay()
 	Info.GamePort = Info.GamePort == 0 ? GetWorld()->URL.Port : Info.GamePort;
 	Info.QueryPort = Info.QueryPort == 0 ? Info.GamePort + 1 : Info.QueryPort;
 	PrepareServerInfo(Info);
+	Server->SetAllowUnverifiedLan(bAllowUnverifiedLan);
 	if (GameSession != nullptr)
 	{
 		GameSession->MaxPlayers = Info.MaxPlayers;
 	}
-	// After a travel it is in the list already.
-	const FBeaconBoxResult Result = Server->IsRunning() ? Server->Update(Info) : Server->Start(Info);
-	UE_CLOG(!Result.IsOk(), LogBeaconBox, Error, TEXT("The server is not in BeaconBox: %s"), *Result.Message);
+	FBeaconBoxResult Result;
+	if (Server->IsRunning())
+	{
+		// After a travel it runs already.
+		Result = Server->Update(Info);
+	}
+	else if (bListen)
+	{
+		Result = Server->StartListen(Info);
+	}
+	else if (!FPlatformMisc::GetEnvironmentVariable(TEXT("BEACONBOX_SERVER_KEY")).IsEmpty() || !bRunWithoutKey)
+	{
+		Result = Server->Start(Info);
+	}
+	else
+	{
+		Result = Server->StartUnlisted(Info);
+	}
+	if (Result.IsOk())
+	{
+		return;
+	}
+	if (bListen)
+	{
+		// In the editor or without BeaconBox, the player hosts on their own.
+		UE_LOG(LogBeaconBox, Log, TEXT("Friends cannot join through BeaconBox: %s"), *Result.Message);
+	}
+	else
+	{
+		UE_LOG(LogBeaconBox, Error, TEXT("The server is not in BeaconBox: %s"), *Result.Message);
+	}
 }
 
 void ABeaconBoxGameMode::PreLoginAsync(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, const FOnPreLoginCompleteDelegate& OnComplete)
@@ -51,7 +82,7 @@ void ABeaconBoxGameMode::PreLoginAsync(const FString& Options, const FString& Ad
 	{
 		if (UBeaconBoxServer* Server = RunningServer())
 		{
-			Server->CheckLogin(Options, FBeaconBoxLoginChecked::CreateLambda([OnComplete](const FString& Answer) { OnComplete.ExecuteIfBound(Answer); }));
+			Server->CheckLogin(Options, FBeaconBoxLoginChecked::CreateLambda([OnComplete](const FString& Answer) { OnComplete.ExecuteIfBound(Answer); }), Address);
 			return;
 		}
 		if (!bAllowWithoutTicket && !GetWorld()->IsPlayInEditor())

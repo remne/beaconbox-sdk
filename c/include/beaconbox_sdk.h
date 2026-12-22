@@ -21,7 +21,7 @@
 
 // The version of this interface. Pass it to `bb_init` and
 // `bb_server_start`, so a library that is too old or too new says so.
-#define BB_ABI_VERSION 1
+#define BB_ABI_VERSION 2
 
 // What an event is about.
 enum BbEventKind
@@ -39,6 +39,9 @@ enum BbEventKind
   // The player chose a server in the client while the game runs. JSON:
   // `connect`, `server_id`.
   BB_EVENT_KIND_JOIN_REQUESTED = 4,
+  // A friend could not reach the game this player hosts: its ports are
+  // likely closed. JSON: `{}`.
+  BB_EVENT_KIND_HOST_UNREACHABLE = 5,
   // The server is in the list. JSON: `server_id`, `address`.
   BB_EVENT_KIND_SERVER_REGISTERED = 101,
   // BeaconBox is out of reach; the SDK keeps trying.
@@ -58,6 +61,8 @@ enum BbEventKind
   // The answer to `bb_server_report_progress`. JSON: as for
   // `bb_report_progress`.
   BB_EVENT_KIND_PLAYER_PROGRESS_REPORTED = 108,
+  // A server without a key has the keys to check tickets with. JSON: `{}`.
+  BB_EVENT_KIND_SERVER_READY = 109,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -215,7 +220,29 @@ uint32_t bb_clear_rich_presence(void);
 uint32_t bb_set_joinable(const char *connect,
                          uint32_t slots_used,
                          uint32_t slots_max,
-                         bool requires_password);
+                         bool requires_password,
+                         bool in_match);
+
+// The player hosts the game on this computer, and friends may join it.
+// BeaconBox fills in the player's public address; the ports
+// must be open to the internet. Call it again when the number of players
+// changes, and `bb_clear_joinable` to stop. `in_match`: a match is running
+// that no one can join now. Needs the game's setting "Players can host in
+// the game".
+uint32_t bb_host_game(uint16_t game_port,
+                      uint16_t query_port,
+                      uint32_t slots_used,
+                      uint32_t slots_max,
+                      bool requires_password,
+                      bool in_match);
+
+// Checks the ticket of a player who joins the game this player hosts.
+// Completes with `user_id`, `gamer_tag`, `suspended`; a ticket that is not
+// good fails the request.
+//
+// # Safety
+// `ticket` is a C string.
+uint32_t bb_verify_ticket(const char *ticket);
 
 // Closes the session to friends.
 uint32_t bb_clear_joinable(void);
@@ -331,6 +358,63 @@ uint32_t bb_cloud_list(void);
 // # Safety
 // The arguments are C strings, or `NULL` where allowed.
 int32_t bb_server_start(uint32_t abi_version, const char *key, const char *registration_json);
+
+// Starts a server that is not in the server list: friends join
+// it through **Join**, and it checks tickets with BeaconBox's public keys.
+// It needs no key and no `bb_init`; a `BB_EVENT_KIND_SERVER_READY` event
+// follows once the keys are in. It cannot report progress.
+//
+// - `game_id`: the game's ID from Publishing Studio.
+// - `registration_json`: as for `bb_server_start`; it is what pings answer.
+//
+// The admins come from `BEACONBOX_SERVER_ADMINS`, and from
+// `bb_server_add_admin`. Returns 0 or a `BbError`.
+//
+// # Safety
+// The arguments are C strings.
+int32_t bb_server_start_unlisted(uint32_t abi_version,
+                                 const char *game_id,
+                                 const char *registration_json);
+
+// Lets `user_id` manage the server once their ticket was good, such as the
+// player who hosts it. Returns 0 or a `BbError`.
+//
+// # Safety
+// `user_id` is a C string.
+int32_t bb_server_add_admin(const char *user_id);
+
+// Whether `user_id` is on the server with a good ticket and may manage it:
+// kick players, change the map.
+//
+// # Safety
+// `user_id` is a C string.
+bool bb_server_is_admin(const char *user_id);
+
+// Lets players without a ticket in from the local network, for LAN play
+// without the internet. Off by default: turn it on only in a game that
+// wants it. Nothing proves who such players are, so they are never admins
+// and their progress is not reported. Returns 0 or a `BbError`.
+int32_t bb_server_allow_unverified_lan(bool allowed);
+
+// A player without a ticket connected from `address` (an IP, without the
+// port), and says they are `user_id` with `gamer_tag`, as their game knows
+// from the BeaconBox client while it is offline. Let them in on 0; they are
+// unverified (`bb_server_is_verified`). Otherwise `BB_ERROR_REFUSED`, and
+// `bb_last_error` says why: not allowed, not from the local network, not a
+// gamer tag, or already in with a ticket.
+//
+// # Safety
+// The arguments are C strings.
+int32_t bb_server_player_joined_unverified(const char *user_id,
+                                           const char *gamer_tag,
+                                           const char *address);
+
+// Whether `user_id` is on the server with a good ticket. A player let in
+// with `bb_server_player_joined_unverified` is not.
+//
+// # Safety
+// `user_id` is a C string.
+bool bb_server_is_verified(const char *user_id);
 
 // Takes the server out of the list.
 void bb_server_stop(void);

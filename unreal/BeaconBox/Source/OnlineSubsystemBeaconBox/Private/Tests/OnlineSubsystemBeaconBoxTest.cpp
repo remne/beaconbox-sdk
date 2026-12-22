@@ -3,6 +3,7 @@
 // The Online Subsystem, answered by the library's mock mode: the tests run
 // with BEACONBOX_SDK_MOCK=1 and a folder in BEACONBOX_CLOUD_DIR.
 
+#include "BeaconBoxServer.h"
 #include "Containers/Ticker.h"
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/OnlineAchievementsInterface.h"
@@ -131,9 +132,19 @@ bool FOnlineBeaconBoxSessionTest::RunTest(const FString&)
 		return false;
 	}
 	const IOnlineSessionPtr Sessions = Online->GetSessionInterface();
-	AddExpectedError(TEXT("only dedicated servers host sessions"), EAutomationExpectedErrorFlags::Contains, 1);
-	TestFalse(TEXT("Players cannot host"), Sessions->CreateSession(0, TestSession, FOnlineSessionSettings()));
-	TestNull(TEXT("Nothing is left of it"), Sessions->GetNamedSession(TestSession));
+	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+	FOnlineSessionSettings Hosted;
+	Hosted.NumPublicConnections = 4;
+	Hosted.bAllowJoinInProgress = false;
+	TestTrue(TEXT("A player hosts a listen server"), Sessions->CreateSession(0, TestSession, Hosted));
+	TestEqual(TEXT("For friends"), Server->GetKind(), EBeaconBoxServerKind::Listen);
+	TestTrue(TEXT("The match starts"), Sessions->StartSession(TestSession));
+	TestTrue(TEXT("Friends see Match in progress"), Server->IsInMatch());
+	TestTrue(TEXT("The match ends"), Sessions->EndSession(TestSession));
+	TestFalse(TEXT("Friends may join again"), Server->IsInMatch());
+	TestTrue(TEXT("Hosting stops"), Sessions->DestroySession(TestSession));
+	TestEqual(TEXT("No server is left"), Server->GetKind(), EBeaconBoxServerKind::None);
+	TestNull(TEXT("Nor the session"), Sessions->GetNamedSession(TestSession));
 
 	const TSharedRef<FOnlineSessionSearch> Search = MakeShared<FOnlineSessionSearch>();
 	Search->MaxSearchResults = 10;
@@ -176,6 +187,48 @@ bool FOnlineBeaconBoxSessionTest::RunTest(const FString&)
 	TestFalse(TEXT("Unregistered"), Sessions->IsPlayerInSession(TestSession, *Me));
 	TestTrue(TEXT("Leave"), Sessions->DestroySession(TestSession));
 	TestEqual(TEXT("Left"), Sessions->GetSessionState(TestSession), EOnlineSessionState::NoSession);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOnlineBeaconBoxLanTest, "BeaconBox.Online.LanSessions", Flags)
+
+bool FOnlineBeaconBoxLanTest::RunTest(const FString&)
+{
+	IOnlineSubsystem* Online = SignedIn(*this);
+	if (Online == nullptr)
+	{
+		return false;
+	}
+	// LAN games are the engine's own: they reach BeaconBox not at all.
+	const IOnlineSessionPtr Sessions = Online->GetSessionInterface();
+	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+	TOptional<bool> Created;
+	FDelegateHandle Handle = Sessions->AddOnCreateSessionCompleteDelegate_Handle(FOnCreateSessionCompleteDelegate::CreateLambda(
+		[&](FName, bool bOk) { Created = bOk; }));
+	FOnlineSessionSettings Lan;
+	Lan.bIsLANMatch = true;
+	Lan.bShouldAdvertise = true;
+	Lan.NumPublicConnections = 4;
+	TestTrue(TEXT("A LAN game is hosted"), Sessions->CreateSession(0, TestSession, Lan));
+	TestTrue(TEXT("The LAN beacon answers through BeaconBox's interface"), WaitFor([&] { return Created.IsSet(); }) && Created.GetValue());
+	Sessions->ClearOnCreateSessionCompleteDelegate_Handle(Handle);
+	TestEqual(TEXT("BeaconBox hosts nothing"), Server->GetKind(), EBeaconBoxServerKind::None);
+	const FNamedOnlineSession* Session = Sessions->GetNamedSession(TestSession);
+	TestTrue(TEXT("The session is the LAN beacon's"), Session != nullptr && Session->SessionSettings.bIsLANMatch);
+	TestEqual(TEXT("It counts"), Sessions->GetNumSessions(), 1);
+
+	TOptional<bool> Found;
+	Handle = Sessions->AddOnFindSessionsCompleteDelegate_Handle(FOnFindSessionsCompleteDelegate::CreateLambda(
+		[&](bool bOk) { Found = bOk; }));
+	const TSharedRef<FOnlineSessionSearch> Search = MakeShared<FOnlineSessionSearch>();
+	Search->bIsLanQuery = true;
+	TestTrue(TEXT("A LAN search"), Sessions->FindSessions(0, Search));
+	TestTrue(TEXT("It ends through BeaconBox's interface"), WaitFor([&] { return Found.IsSet(); }));
+	Sessions->ClearOnFindSessionsCompleteDelegate_Handle(Handle);
+
+	TestTrue(TEXT("The LAN game ends"), Sessions->DestroySession(TestSession));
+	TestTrue(TEXT("It is gone"), WaitFor([&] { return Sessions->GetNamedSession(TestSession) == nullptr; }));
+	TestEqual(TEXT("Nothing counts"), Sessions->GetNumSessions(), 0);
 	return true;
 }
 

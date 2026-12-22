@@ -107,4 +107,26 @@ bool FBeaconBoxLoginUrlTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLoginUnverifiedTest, "BeaconBox.Login.WithoutATicketOnTheLan", Flags)
+
+bool FBeaconBoxLoginUnverifiedTest::RunTest(const FString&)
+{
+	const FString Url = BeaconBoxLogin::UnverifiedUrl(TEXT("192.168.1.20:7777"), TEXT("01JUSER"), TEXT("Kästrel ?x"), TEXT("pw"));
+	const FString Options = Url.RightChop(Url.Find(TEXT("?")));
+
+	TestEqual(TEXT("No ticket"), BeaconBoxLogin::Ticket(Options), FString());
+	TestEqual(TEXT("User"), BeaconBoxLogin::UserId(Options), FString(TEXT("01JUSER")));
+	TestTrue(TEXT("Name"), BeaconBoxLogin::GamerTag(Options).Equals(TEXT("Kästrel ?x"), ESearchCase::CaseSensitive));
+	TestEqual(TEXT("Password"), BeaconBoxLogin::Password(Options), FString(TEXT("pw")));
+	TestEqual(TEXT("Known by the user"), BeaconBoxLogin::Key(Options), FString(TEXT("unverified:01JUSER")));
+	TestEqual(TEXT("A ticket wins"), BeaconBoxLogin::Key(Options + TEXT("?BeaconBoxTicket=t")), FString(TEXT("t")));
+	TestEqual(TEXT("Nobody"), BeaconBoxLogin::Key(TEXT("?Name=x")), FString());
+
+	TestEqual(TEXT("v4 with port"), BeaconBoxLogin::Ip(TEXT("192.168.1.30:61000")), FString(TEXT("192.168.1.30")));
+	TestEqual(TEXT("v4"), BeaconBoxLogin::Ip(TEXT("10.0.0.2")), FString(TEXT("10.0.0.2")));
+	TestEqual(TEXT("v6"), BeaconBoxLogin::Ip(TEXT("fe80::1")), FString(TEXT("fe80::1")));
+	TestEqual(TEXT("v6 with port"), BeaconBoxLogin::Ip(TEXT("[fd00::5]:7777")), FString(TEXT("fd00::5")));
+	return true;
+}
+
 #endif

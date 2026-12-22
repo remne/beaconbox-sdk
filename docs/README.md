@@ -61,6 +61,33 @@ A player presses **Join** on a friend, or accepts an invite. BeaconBox installs 
 
 Friends don't see the address before they join, and each player decides who can join them. If both builds have a `net_version`, they must be the same; BeaconBox offers the update first.
 
+**Match in progress:** a server that takes nobody during a match sets `in_match` with `set_joinable` (or `host_game`) when the match starts, and clears it when it waits for players again. Friends then see **Join** greyed out with *Match in progress*, and BeaconBox never sends anyone into a match.
+
+## Servers run by players
+
+Besides your own servers, players can run servers. Game traffic still goes straight between the players and the server: there is no relay. Each kind is off until you allow it under **Publishing Studio › Multiplayer**.
+
+| | Who runs it | Signs in with | In the server list | Reports progress |
+|---|---|---|---|---|
+| **Your server** | Your team | A server key | Yes, marked *Official* | Yes |
+| **Community server** | A player who has the game | The player's own server key | Yes, marked *Community* | No |
+| **Hosted by a player** | A player, in the game, while playing | The player's BeaconBox | No | No |
+| **Without a key** | Anyone | Nothing | No | No |
+
+- **Hosted by a player** (*Players can host in the game*): the game is a listen server. `host_game` with its ports makes the player joinable, at the address BeaconBox sees them at. Only those allowed to join the player see it. Tickets are checked with BeaconBox's public keys, and again by the host's BeaconBox, which knows about bans.
+- **Community server** (*Players can run listed servers*): a player creates a server key on the game's page, under **Host a server**, and gives it to the server as `BEACONBOX_SERVER_KEY`, as you do. The server registers like yours, counts against the same limit, and the player is its admin. Your team and BeaconBox staff can revoke such keys, and stop a player from hosting the game, under **Multiplayer**. The list has a filter for *Official* and *Community* servers (`operator` in the query, and on each server).
+- **Without a key** (*Friends can join players on unregistered servers*): a dedicated server that anyone may run. It checks tickets with BeaconBox's public keys, which needs no key. Players connect to its address, and their games call `set_joinable`, so their friends can follow. While the setting is off, BeaconBox ignores `set_joinable` with the address of a server it doesn't list: friends see the player in the game, but get no **Join**. Your own registered servers need no setting.
+
+None of these can write anything written by servers only: only your own servers are trusted with that.
+
+**Reaching a host.** The game's port and the query port after it are UDP and must be reachable from the internet. Behind a router the host forwards both to their PC. When a friend's game gets no answer on the query port, the join fails with *The host can't be reached*, and the host's game gets a *host unreachable* event: tell the player which ports to forward.
+
+**Games on the same network.** Finding games on the local network is your engine's job, as in any game: Unreal's LAN sessions, or a broadcast with `PacketPeerUDP` in Godot. The SDK adds nothing to it, and LAN games never reach BeaconBox. When a friend joins a player who hosts from the same network, BeaconBox gives them the host's address there too, and their game tries it first: they need no forwarded ports. Players on the network still need BeaconBox to get a ticket.
+
+**A LAN party without the internet.** A ticket proves who a player is, that they own the game and that they aren't banned, and only BeaconBox's servers can issue one. Offline, the BeaconBox client still knows who is signed in, but it can't get a ticket. A game can let such players in anyway; it is off by default. When it is on, a server lets a player in without a ticket if they connect from the local network or from the same PC. Their games send the user ID and gamer tag that their BeaconBox client knows. Nothing proves that these are true, so such players are *unverified*: they are never admins, and the server can't report progress for them. Their own progress waits in their BeaconBox client until it is online again. Turn it on only if players can't win anything on the server that matters. In Godot that is `BeaconBoxSession.allow_unverified_lan`, in Unreal `bAllowUnverifiedLan` on `ABeaconBoxGameMode`, and in C `bb_server_allow_unverified_lan`.
+
+**Admins.** A server lists who may manage it by BeaconBox user ID: `-Admins=id1,id2` in Unreal, `--admins=id1,id2` in Godot, or the environment variable `BEACONBOX_SERVER_ADMINS`. A player who hosts is one. `is_admin` is true for a listed player once their ticket was good. What admins may do, such as kicking or changing the map, is up to your game. Players copy their user ID from their profile in BeaconBox.
+
 ## Cloud saves
 
 BeaconBox downloads a player's saves before the game starts and uploads them after it ends. There are two ways, and a game may use both.
@@ -96,3 +123,5 @@ Things to know:
 ## Without BeaconBox
 
 A game that was not started by BeaconBox gets no connection, and should still run. For development, the SDK can answer with made-up players and servers: set `BEACONBOX_SDK_MOCK=1`. Any achievement, stat or leaderboard name works then. Cloud saves last until the game ends; to keep them, set `BEACONBOX_CLOUD_DIR` to a folder. To try joining a friend too, set `BEACONBOX_SDK_MOCK_JOIN` to an address such as `127.0.0.1:7777`: the game gets the *join requested* event for it at the start.
+
+With `BEACONBOX_SDK_MOCK=1`, a server without a key and a game that hosts ask BeaconBox for nothing either: they let in the made-up player, whose ticket is `mock`. So you can try hosting with two copies of the game on one PC.

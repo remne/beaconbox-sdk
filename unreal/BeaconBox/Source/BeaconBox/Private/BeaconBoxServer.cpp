@@ -6,11 +6,16 @@
 #include "BeaconBoxJson.h"
 #include "BeaconBoxLogin.h"
 #include "BeaconBoxModule.h"
+#include "BeaconBoxSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/Parse.h"
 
 #define LOCTEXT_NAMESPACE "BeaconBoxServer"
 
@@ -21,6 +26,26 @@ namespace
 	/** Loading the next level may take longer. */
 	constexpr double TravelSeconds = 180;
 	constexpr float SweepSeconds = 5;
+	const TCHAR* const ConfigSection = TEXT("OnlineSubsystemBeaconBox");
+
+	/** The admins of -Admins=id1,id2; the library adds BEACONBOX_SERVER_ADMINS. */
+	void AddCommandLineAdmins()
+	{
+		FString List;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("Admins="), List, false))
+		{
+			return;
+		}
+		TArray<FString> Admins;
+		List.ParseIntoArrayWS(Admins, TEXT(","));
+		for (const FString& Admin : Admins)
+		{
+			if (bb_server_add_admin(TCHAR_TO_UTF8(*Admin)) != 0)
+			{
+				UE_LOG(LogBeaconBox, Warning, TEXT("'%s' in -Admins= is not a BeaconBox user ID."), *Admin);
+			}
+		}
+	}
 }
 
 UBeaconBoxServer* UBeaconBoxServer::Get()
@@ -36,6 +61,71 @@ void UBeaconBoxServer::Deinitialize()
 
 FBeaconBoxResult UBeaconBoxServer::Start(const FBeaconBoxServerInfo& NewInfo)
 {
+	const FTCHARToUTF8 Json(*BeaconBoxJson::Write(NewInfo, true));
+	return Begin(EBeaconBoxServerKind::Listed, NewInfo, [&Json] { return bb_server_start(BB_ABI_VERSION, nullptr, Json.Get()); });
+}
+
+FBeaconBoxResult UBeaconBoxServer::StartUnlisted(const FBeaconBoxServerInfo& NewInfo, const FString& GameId)
+{
+	FString Game = GameId;
+	if (Game.IsEmpty())
+	{
+		FParse::Value(FCommandLine::Get(), TEXT("GameId="), Game);
+	}
+	if (Game.IsEmpty() && GConfig != nullptr)
+	{
+		GConfig->GetString(ConfigSection, TEXT("GameId"), Game, GEngineIni);
+	}
+	if (Game.IsEmpty())
+	{
+		return { EBeaconBoxError::InvalidValue, TEXT("there is no game ID: pass -GameId=, or set GameId in [OnlineSubsystemBeaconBox] of DefaultEngine.ini") };
+	}
+	const FTCHARToUTF8 GameUtf8(*Game);
+	const FTCHARToUTF8 Json(*BeaconBoxJson::Write(NewInfo, true));
+	return Begin(EBeaconBoxServerKind::Unlisted, NewInfo, [&] { return bb_server_start_unlisted(BB_ABI_VERSION, GameUtf8.Get(), Json.Get()); });
+}
+
+FBeaconBoxResult UBeaconBoxServer::StartListen(const FBeaconBoxServerInfo& NewInfo)
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	if (BeaconBox == nullptr || !BeaconBox->IsAvailable())
+	{
+		return { EBeaconBoxError::NotLaunched, TEXT("hosting needs the game to be started by BeaconBox") };
+	}
+	if (BeaconBox->GetGameId().IsEmpty())
+	{
+		// BeaconBox answers the game a moment after it started.
+		PendingListen = NewInfo;
+		BeaconBox->OnConnected.RemoveAll(this);
+		BeaconBox->OnConnected.AddUObject(this, &UBeaconBoxServer::ListenOnceConnected);
+		return {};
+	}
+	const FTCHARToUTF8 GameUtf8(*BeaconBox->GetGameId());
+	const FTCHARToUTF8 Json(*BeaconBoxJson::Write(NewInfo, true));
+	const FBeaconBoxResult Result = Begin(EBeaconBoxServerKind::Listen, NewInfo, [&] { return bb_server_start_unlisted(BB_ABI_VERSION, GameUtf8.Get(), Json.Get()); });
+	if (Result.IsOk())
+	{
+		Host = { BeaconBox->GetUserId(), FString() };
+		ShowHosting();
+	}
+	return Result;
+}
+
+void UBeaconBoxServer::ListenOnceConnected()
+{
+	UBeaconBoxSubsystem::Get()->OnConnected.RemoveAll(this);
+	if (!PendingListen.IsSet() || bRunning)
+	{
+		return;
+	}
+	const FBeaconBoxServerInfo Pending = PendingListen.GetValue();
+	PendingListen.Reset();
+	const FBeaconBoxResult Result = StartListen(Pending);
+	UE_CLOG(!Result.IsOk(), LogBeaconBox, Warning, TEXT("Friends cannot join this game: %s"), *Result.Message);
+}
+
+FBeaconBoxResult UBeaconBoxServer::Begin(EBeaconBoxServerKind NewKind, const FBeaconBoxServerInfo& NewInfo, TFunctionRef<int32()> StartLibrary)
+{
 	if (bRunning)
 	{
 		return { EBeaconBoxError::CannotStart, TEXT("the server is already running") };
@@ -45,20 +135,84 @@ FBeaconBoxResult UBeaconBoxServer::Start(const FBeaconBoxServerInfo& NewInfo)
 		return { EBeaconBoxError::Library, TEXT("the BeaconBox library was not found") };
 	}
 	FBeaconBoxEvents::Get().SetServer([this](const FBeaconBoxAnswer& Answer) { OnAnswer(Answer); });
-	const FBeaconBoxResult Result = BeaconBox::ResultOf(bb_server_start(BB_ABI_VERSION, nullptr, TCHAR_TO_UTF8(*BeaconBoxJson::Write(NewInfo, true))));
+	const FBeaconBoxResult Result = BeaconBox::ResultOf(StartLibrary());
 	if (!Result.IsOk())
 	{
 		FBeaconBoxEvents::Get().SetServer(nullptr);
 		return Result;
 	}
 	Info = NewInfo;
+	Kind = NewKind;
 	bRunning = true;
+	bInMatch = false;
+	bb_server_allow_unverified_lan(bAllowUnverifiedLan);
+	AddCommandLineAdmins();
 	Sweeper = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UBeaconBoxServer::Sweep), SweepSeconds);
 	return Result;
 }
 
+void UBeaconBoxServer::SetInMatch(bool bNewInMatch)
+{
+	if (bRunning && bInMatch != bNewInMatch)
+	{
+		bInMatch = bNewInMatch;
+		ShowHosting();
+	}
+}
+
+void UBeaconBoxServer::AddAdmin(const FString& UserId)
+{
+	if (bRunning)
+	{
+		bb_server_add_admin(TCHAR_TO_UTF8(*UserId));
+	}
+}
+
+bool UBeaconBoxServer::IsAdmin(const AController* Controller) const
+{
+	FBeaconBoxPlayer Player;
+	if (!FindPlayer(Controller, Player))
+	{
+		return false;
+	}
+	// The host plays without a ticket.
+	const bool bHost = Kind == EBeaconBoxServerKind::Listen && Controller->IsLocalController() && Player.UserId == Host.UserId;
+	return bHost || (IsVerified(Controller) && bb_server_is_admin(TCHAR_TO_UTF8(*Player.UserId)));
+}
+
+void UBeaconBoxServer::SetAllowUnverifiedLan(bool bAllowed)
+{
+	bAllowUnverifiedLan = bAllowed;
+	if (bRunning)
+	{
+		bb_server_allow_unverified_lan(bAllowed);
+	}
+}
+
+bool UBeaconBoxServer::IsVerified(const AController* Controller) const
+{
+	const FInside* Found = Controller == nullptr ? nullptr
+		: Inside.FindByPredicate([Controller](const FInside& Entry) { return Entry.Controller == Controller; });
+	return Found != nullptr && Found->bVerified;
+}
+
+void UBeaconBoxServer::ShowHosting()
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	if (Kind != EBeaconBoxServerKind::Listen || BeaconBox == nullptr)
+	{
+		return;
+	}
+	const int32 Players = FMath::Max(1, Inside.Num());
+	BeaconBox->HostGame(Info.GamePort, GetQueryPort(), Players, FMath::Max(Players, Info.MaxPlayers), !Info.Password.IsEmpty(), bInMatch, FBeaconBoxDone::CreateLambda([](const FBeaconBoxResult& Result)
+	{
+		UE_CLOG(!Result.IsOk(), LogBeaconBox, Warning, TEXT("Friends cannot join this game: %s"), *Result.Message);
+	}));
+}
+
 void UBeaconBoxServer::Stop()
 {
+	PendingListen.Reset();
 	if (!bRunning)
 	{
 		return;
@@ -68,6 +222,16 @@ void UBeaconBoxServer::Stop()
 	Sweeper.Reset();
 	FBeaconBoxEvents::Get().SetServer(nullptr);
 	bb_server_stop();
+	if (Kind == EBeaconBoxServerKind::Listen)
+	{
+		if (UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get())
+		{
+			BeaconBox->StopHosting();
+		}
+	}
+	Kind = EBeaconBoxServerKind::None;
+	bInMatch = false;
+	Verifying = 0;
 
 	const TMap<uint32, FCheck> Unanswered = MoveTemp(Checks);
 	Checks.Reset();
@@ -95,6 +259,7 @@ FBeaconBoxResult UBeaconBoxServer::Update(const FBeaconBoxServerInfo& NewInfo)
 		Info.Tags = NewInfo.Tags;
 		Info.MaxPlayers = NewInfo.MaxPlayers;
 		Info.Password = NewInfo.Password;
+		ShowHosting();
 	}
 	return Result;
 }
@@ -109,6 +274,10 @@ FBeaconBoxResult UBeaconBoxServer::ReportProgress(const FString& UserId, const F
 	if (!bRunning)
 	{
 		return { EBeaconBoxError::CannotStart, TEXT("the server is not running") };
+	}
+	if (Kind != EBeaconBoxServerKind::Listed)
+	{
+		return { EBeaconBoxError::Unsupported, TEXT("only servers with a key report progress") };
 	}
 	const uint32 Request = bb_server_report_progress(TCHAR_TO_UTF8(*UserId), TCHAR_TO_UTF8(*BeaconBoxJson::Write(Report)));
 	if (Request == 0)
@@ -133,10 +302,10 @@ bool UBeaconBoxServer::FindPlayer(const AController* Controller, FBeaconBoxPlaye
 
 bool UBeaconBoxServer::IsFull() const
 {
-	return Inside.Num() + Expected.Num() + Checks.Num() >= Info.MaxPlayers;
+	return Inside.Num() + Expected.Num() + Checks.Num() + Verifying >= Info.MaxPlayers;
 }
 
-void UBeaconBoxServer::CheckLogin(const FString& Options, FBeaconBoxLoginChecked Checked)
+void UBeaconBoxServer::CheckLogin(const FString& Options, FBeaconBoxLoginChecked Checked, const FString& Address)
 {
 	if (!bRunning)
 	{
@@ -144,7 +313,8 @@ void UBeaconBoxServer::CheckLogin(const FString& Options, FBeaconBoxLoginChecked
 		return;
 	}
 	const FString Ticket = BeaconBoxLogin::Ticket(Options);
-	if (FExpected* Returning = Expected.Find(Ticket))
+	const FString Key = BeaconBoxLogin::Key(Options);
+	if (FExpected* Returning = Key.IsEmpty() ? nullptr : Expected.Find(Key))
 	{
 		// Back after a travel: the ticket was good, and BeaconBox takes it
 		// only once.
@@ -162,6 +332,11 @@ void UBeaconBoxServer::CheckLogin(const FString& Options, FBeaconBoxLoginChecked
 		Checked.ExecuteIfBound(TEXT("The server is full."));
 		return;
 	}
+	if (Ticket.IsEmpty() && !Key.IsEmpty())
+	{
+		AdmitUnverified(Options, Address, Checked);
+		return;
+	}
 	const uint32 Request = Ticket.IsEmpty() ? 0 : bb_server_player_joined(TCHAR_TO_UTF8(*Ticket));
 	if (Request == 0)
 	{
@@ -169,6 +344,23 @@ void UBeaconBoxServer::CheckLogin(const FString& Options, FBeaconBoxLoginChecked
 		return;
 	}
 	Checks.Add(Request, { Ticket, MoveTemp(Checked) });
+}
+
+void UBeaconBoxServer::AdmitUnverified(const FString& Options, const FString& Address, const FBeaconBoxLoginChecked& Checked)
+{
+	const FBeaconBoxPlayer Player{ BeaconBoxLogin::UserId(Options), BeaconBoxLogin::GamerTag(Options) };
+	const FString Ip = BeaconBoxLogin::Ip(Address);
+	if (bb_server_player_joined_unverified(TCHAR_TO_UTF8(*Player.UserId), TCHAR_TO_UTF8(*Player.GamerTag), TCHAR_TO_UTF8(*Ip)) != 0)
+	{
+		Checked.ExecuteIfBound(FString::Printf(TEXT("This server needs a BeaconBox ticket: %s."), *BeaconBox::LastError()));
+		return;
+	}
+	UE_LOG(LogBeaconBox, Log, TEXT("%s plays without a ticket, from %s."), *Player.GamerTag, *Ip);
+	FExpected& Expecting = Expected.Add(BeaconBoxLogin::Key(Options));
+	Expecting.Player = Player;
+	Expecting.Until = FPlatformTime::Seconds() + EnterSeconds;
+	Expecting.bVerified = false;
+	Checked.ExecuteIfBound(FString());
 }
 
 void UBeaconBoxServer::OnTicketChecked(const FBeaconBoxAnswer& Answer)
@@ -184,21 +376,70 @@ void UBeaconBoxServer::OnTicketChecked(const FBeaconBoxAnswer& Answer)
 		Check.Checked.ExecuteIfBound(FString::Printf(TEXT("Your BeaconBox ticket was not accepted: %s."), *Answer.Message));
 		return;
 	}
-	FExpected& Player = Expected.Add(Check.Ticket);
-	Player.Player = { BeaconBoxJson::Text(*Answer.Json, TEXT("user_id")), BeaconBoxJson::Text(*Answer.Json, TEXT("gamer_tag")) };
-	Player.Until = FPlatformTime::Seconds() + EnterSeconds;
+	const FBeaconBoxPlayer Player{ BeaconBoxJson::Text(*Answer.Json, TEXT("user_id")), BeaconBoxJson::Text(*Answer.Json, TEXT("gamer_tag")) };
+	if (Kind == EBeaconBoxServerKind::Listen)
+	{
+		VerifyOnline(Check, Player);
+		return;
+	}
+	Admit(Check, Player);
+}
+
+void UBeaconBoxServer::VerifyOnline(const FCheck& Check, const FBeaconBoxPlayer& Player)
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	if (BeaconBox == nullptr)
+	{
+		Check.Checked.ExecuteIfBound(TEXT("The host lost BeaconBox."));
+		return;
+	}
+	++Verifying;
+	BeaconBox->VerifyTicket(Check.Ticket, FBeaconBoxTicketVerified::CreateWeakLambda(this, [this, Check, Player](const FBeaconBoxResult& Result, const FBeaconBoxPlayer&)
+	{
+		Verifying = FMath::Max(0, Verifying - 1);
+		if (!bRunning)
+		{
+			Check.Checked.ExecuteIfBound(TEXT("The server closed."));
+			return;
+		}
+		if (!Result.IsOk())
+		{
+			UE_LOG(LogBeaconBox, Log, TEXT("BeaconBox refused a ticket: %s"), *Result.Message);
+			Check.Checked.ExecuteIfBound(FString::Printf(TEXT("Your BeaconBox ticket was not accepted: %s."), *Result.Message));
+			ReportLeft(Player.UserId);
+			return;
+		}
+		Admit(Check, Player);
+	}));
+}
+
+void UBeaconBoxServer::Admit(const FCheck& Check, const FBeaconBoxPlayer& Player)
+{
+	FExpected& Expecting = Expected.Add(Check.Ticket);
+	Expecting.Player = Player;
+	Expecting.Until = FPlatformTime::Seconds() + EnterSeconds;
 	Check.Checked.ExecuteIfBound(FString());
 }
 
 TOptional<FBeaconBoxPlayer> UBeaconBoxServer::PlayerEntered(AController* Controller, const FString& Options)
 {
-	const FString Ticket = BeaconBoxLogin::Ticket(Options);
+	if (Kind == EBeaconBoxServerKind::Listen && Controller != nullptr && Controller->IsLocalController())
+	{
+		// The host plays in their own game, without a ticket.
+		FBeaconBoxPlayer HostPlayer = Host;
+		HostPlayer.GamerTag = Controller->PlayerState != nullptr ? Controller->PlayerState->GetPlayerName() : FString();
+		Inside.Add({ Controller, HostPlayer, FString() });
+		ShowHosting();
+		return HostPlayer;
+	}
+	const FString Key = BeaconBoxLogin::Key(Options);
 	FExpected Found;
-	if (!Expected.RemoveAndCopyValue(Ticket, Found))
+	if (Key.IsEmpty() || !Expected.RemoveAndCopyValue(Key, Found))
 	{
 		return {};
 	}
-	Inside.Add({ Controller, Found.Player, Ticket });
+	Inside.Add({ Controller, Found.Player, Key, Found.bVerified });
+	ShowHosting();
 	// The same player again, for example after a crash: the new one stays.
 	Kick(Found.Player.UserId, LOCTEXT("Elsewhere", "You joined from somewhere else."), Controller);
 	return Found.Player;
@@ -223,6 +464,7 @@ void UBeaconBoxServer::PlayerLeft(const AController* Controller)
 		const FString UserId = Inside[Index].Player.UserId;
 		Inside.RemoveAt(Index);
 		ReportLeft(UserId);
+		ShowHosting();
 	}
 }
 
@@ -230,9 +472,15 @@ void UBeaconBoxServer::BeforeTravel()
 {
 	for (const FInside& Entry : Inside)
 	{
+		if (Entry.Ticket.IsEmpty())
+		{
+			// The host comes along without one.
+			continue;
+		}
 		FExpected& Returning = Expected.Add(Entry.Ticket);
 		Returning.Player = Entry.Player;
 		Returning.Until = FPlatformTime::Seconds() + TravelSeconds;
+		Returning.bVerified = Entry.bVerified;
 	}
 	Inside.Reset();
 }
@@ -264,6 +512,11 @@ void UBeaconBoxServer::Kick(const FString& UserId, const FText& Reason, const AC
 	for (const TWeakObjectPtr<AController>& Entry : Leaving)
 	{
 		APlayerController* Player = Cast<APlayerController>(Entry.Get());
+		if (Player != nullptr && Player->IsLocalController())
+		{
+			// A listen server's host stays in their own game.
+			continue;
+		}
 		const AGameModeBase* GameMode = Player != nullptr ? Player->GetWorld()->GetAuthGameMode() : nullptr;
 		if (GameMode != nullptr && GameMode->GameSession != nullptr)
 		{
@@ -295,6 +548,10 @@ void UBeaconBoxServer::OnAnswer(const FBeaconBoxAnswer& Answer)
 {
 	switch (Answer.Kind)
 	{
+	case BB_EVENT_KIND_SERVER_READY:
+		UE_LOG(LogBeaconBox, Display, TEXT("The server checks tickets with BeaconBox's public keys."));
+		OnReady.Broadcast();
+		break;
 	case BB_EVENT_KIND_SERVER_REGISTERED:
 	{
 		const FString ServerId = BeaconBoxJson::Text(*Answer.Json, TEXT("server_id"));

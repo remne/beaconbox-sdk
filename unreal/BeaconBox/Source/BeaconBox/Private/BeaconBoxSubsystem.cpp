@@ -133,6 +133,15 @@ void UBeaconBoxSubsystem::OnAnswer(const FBeaconBoxAnswer& Answer)
 		}
 		break;
 	}
+	case BB_EVENT_KIND_CONNECTED:
+		ConnectedGameId = BeaconBoxJson::Text(*Answer.Json, TEXT("game_id"));
+		ConnectedUserId = BeaconBoxJson::Text(*Answer.Json, TEXT("user_id"));
+		OnConnected.Broadcast();
+		break;
+	case BB_EVENT_KIND_HOST_UNREACHABLE:
+		UE_LOG(LogBeaconBox, Warning, TEXT("A friend could not reach this game: forward its UDP ports in the router."));
+		OnHostUnreachable.Broadcast();
+		break;
 	case BB_EVENT_KIND_DISCONNECTED:
 		bDisconnected = true;
 		OnDisconnected.Broadcast();
@@ -171,9 +180,30 @@ void UBeaconBoxSubsystem::ClearRichPresence(FBeaconBoxDone Done)
 	ExpectDone(bStarted ? bb_clear_rich_presence() : 0, Done);
 }
 
-void UBeaconBoxSubsystem::SetJoinable(const FString& Connect, int32 SlotsUsed, int32 SlotsMax, bool bPassword, FBeaconBoxDone Done)
+void UBeaconBoxSubsystem::SetJoinable(const FString& Connect, int32 SlotsUsed, int32 SlotsMax, bool bPassword, bool bInMatch, FBeaconBoxDone Done)
 {
-	ExpectDone(bStarted ? bb_set_joinable(TCHAR_TO_UTF8(*Connect), FMath::Max(0, SlotsUsed), FMath::Max(0, SlotsMax), bPassword) : 0, Done);
+	ExpectDone(bStarted ? bb_set_joinable(TCHAR_TO_UTF8(*Connect), FMath::Max(0, SlotsUsed), FMath::Max(0, SlotsMax), bPassword, bInMatch) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::HostGame(int32 GamePort, int32 QueryPort, int32 SlotsUsed, int32 SlotsMax, bool bPassword, bool bInMatch, FBeaconBoxDone Done)
+{
+	const auto Port = [](int32 Value) { return static_cast<uint16>(FMath::Clamp(Value, 0, MAX_uint16)); };
+	ExpectDone(bStarted ? bb_host_game(Port(GamePort), Port(QueryPort), FMath::Max(0, SlotsUsed), FMath::Max(0, SlotsMax), bPassword, bInMatch) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::VerifyTicket(const FString& Ticket, FBeaconBoxTicketVerified Done)
+{
+	Expect(bStarted ? bb_verify_ticket(TCHAR_TO_UTF8(*Ticket)) : 0, [Done](const FBeaconBoxAnswer& Answer)
+	{
+		FBeaconBoxResult Result = Answer.Result();
+		const FBeaconBoxPlayer Player{ BeaconBoxJson::Text(*Answer.Json, TEXT("user_id")), BeaconBoxJson::Text(*Answer.Json, TEXT("gamer_tag")) };
+		bool bSuspended = false;
+		if (Result.IsOk() && Answer.Json->TryGetBoolField(TEXT("suspended"), bSuspended) && bSuspended)
+		{
+			Result = { EBeaconBoxError::Refused, TEXT("the account is suspended") };
+		}
+		Done.ExecuteIfBound(Result, Player);
+	});
 }
 
 void UBeaconBoxSubsystem::ClearJoinable(FBeaconBoxDone Done)
@@ -207,12 +237,37 @@ void UBeaconBoxSubsystem::ListServers(const FBeaconBoxServerQuery& Query, FBeaco
 void UBeaconBoxSubsystem::JoinServer(APlayerController* Player, const FString& Connect, const FString& ServerId, const FString& Password, FBeaconBoxDone Done)
 {
 	const TWeakObjectPtr<APlayerController> Weak(Player);
-	GetTicket(ServerId, FBeaconBoxTicketReady::CreateWeakLambda(this, [Weak, Connect, Password, Done](const FBeaconBoxResult& Result, const FString& Ticket)
+	GetTicket(ServerId, FBeaconBoxTicketReady::CreateWeakLambda(this, [this, Weak, Connect, Password, Done](const FBeaconBoxResult& Result, const FString& Ticket)
 	{
+		if (Result.Error == EBeaconBoxError::Offline)
+		{
+			JoinOffline(Weak, Connect, Password, Result, Done);
+			return;
+		}
 		Done.ExecuteIfBound(Result);
 		if (Result.IsOk() && Weak.IsValid())
 		{
 			Weak->ClientTravel(TravelUrl(Connect, Ticket, Password), TRAVEL_Absolute);
+		}
+	}));
+}
+
+void UBeaconBoxSubsystem::JoinOffline(TWeakObjectPtr<APlayerController> Weak, const FString& Connect, const FString& Password, const FBeaconBoxResult& Offline, FBeaconBoxDone Done)
+{
+	// No ticket without the internet. The BeaconBox client still knows who
+	// plays, and a server on the local network may believe it.
+	GetUser(FBeaconBoxUserRead::CreateWeakLambda(this, [Weak, Connect, Password, Offline, Done](const FBeaconBoxResult& Result, const FBeaconBoxUser& User)
+	{
+		if (!Result.IsOk() || User.UserId.IsEmpty())
+		{
+			Done.ExecuteIfBound(Offline);
+			return;
+		}
+		Done.ExecuteIfBound({});
+		if (Weak.IsValid())
+		{
+			UE_LOG(LogBeaconBox, Log, TEXT("BeaconBox is offline: joining without a ticket, for LAN play."));
+			Weak->ClientTravel(BeaconBoxLogin::UnverifiedUrl(Connect, User.UserId, User.GamerTag, Password), TRAVEL_Absolute);
 		}
 	}));
 }

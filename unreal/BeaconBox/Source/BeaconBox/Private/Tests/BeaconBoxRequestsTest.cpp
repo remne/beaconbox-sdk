@@ -80,7 +80,9 @@ bool FBeaconBoxPlayerRequestsTest::RunTest(const FString&)
 
 	TestTrue(TEXT("Presence"), Ask([&](FBeaconBoxDone Done) { BeaconBox->SetRichPresence(TEXT("Cloudbreak, 2nd of 6"), Done); }).IsOk());
 	TestTrue(TEXT("No presence"), Ask([&](FBeaconBoxDone Done) { BeaconBox->ClearRichPresence(Done); }).IsOk());
-	TestTrue(TEXT("Joinable"), Ask([&](FBeaconBoxDone Done) { BeaconBox->SetJoinable(TEXT("127.0.0.1:7777"), 1, 8, false, Done); }).IsOk());
+	TestTrue(TEXT("Joinable"), Ask([&](FBeaconBoxDone Done) { BeaconBox->SetJoinable(TEXT("127.0.0.1:7777"), 1, 8, false, false, Done); }).IsOk());
+	TestTrue(TEXT("Hosting"), Ask([&](FBeaconBoxDone Done) { BeaconBox->HostGame(7777, 7778, 1, 8, false, true, Done); }).IsOk());
+	TestFalse(TEXT("Hosting needs a port"), Ask([&](FBeaconBoxDone Done) { BeaconBox->HostGame(0, 7778, 1, 8, false, false, Done); }).IsOk());
 	TestTrue(TEXT("Not joinable"), Ask([&](FBeaconBoxDone Done) { BeaconBox->ClearJoinable(Done); }).IsOk());
 	TestTrue(TEXT("Invite"), Ask([&](FBeaconBoxDone Done) { BeaconBox->InviteFriend(TEXT("0000000000000000000000000A"), Done); }).IsOk());
 
@@ -108,9 +110,19 @@ bool FBeaconBoxServerRequestsTest::RunTest(const FString&)
 		TestTrue(TEXT("List"), Result.IsOk());
 		TestEqual(TEXT("The filters apply"), Total, 2);
 		TestTrue(TEXT("First server"), Servers.Num() == 2 && Servers[0].Connect() == TEXT("127.0.0.1:7777"));
+		TestTrue(TEXT("Official"), Servers.Num() == 2 && Servers[0].Operator == EBeaconBoxServerOperator::Official);
 		bDone = true;
 	}));
 	TestTrue(TEXT("The servers arrive"), WaitFor(bDone));
+
+	bDone = false;
+	Query.Operator = EBeaconBoxServerOperator::Community;
+	BeaconBox->ListServers(Query, FBeaconBoxServersRead::CreateLambda([&](const FBeaconBoxResult& Result, const TArray<FBeaconBoxServerEntry>& Servers, int32 Total)
+	{
+		TestTrue(TEXT("The mock runs no community servers"), Result.IsOk() && Total == 0);
+		bDone = true;
+	}));
+	TestTrue(TEXT("The community list arrives"), WaitFor(bDone));
 
 	bDone = false;
 	BeaconBox->GetTicket(FString(), FBeaconBoxTicketReady::CreateLambda([&](const FBeaconBoxResult& Result, const FString& Ticket)
@@ -119,6 +131,22 @@ bool FBeaconBoxServerRequestsTest::RunTest(const FString&)
 		bDone = true;
 	}));
 	TestTrue(TEXT("The ticket arrives"), WaitFor(bDone));
+
+	bDone = false;
+	BeaconBox->VerifyTicket(TEXT("mock"), FBeaconBoxTicketVerified::CreateLambda([&](const FBeaconBoxResult& Result, const FBeaconBoxPlayer& Player)
+	{
+		TestTrue(TEXT("A good ticket"), Result.IsOk());
+		TestEqual(TEXT("Its player"), Player.GamerTag, FString(TEXT("MockPlayer")));
+		bDone = true;
+	}));
+	TestTrue(TEXT("The check arrives"), WaitFor(bDone));
+	bDone = false;
+	BeaconBox->VerifyTicket(TEXT("forged"), FBeaconBoxTicketVerified::CreateLambda([&](const FBeaconBoxResult& Result, const FBeaconBoxPlayer&)
+	{
+		TestFalse(TEXT("A forged ticket"), Result.IsOk());
+		bDone = true;
+	}));
+	TestTrue(TEXT("The refusal arrives"), WaitFor(bDone));
 	return true;
 }
 
