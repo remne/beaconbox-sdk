@@ -95,6 +95,10 @@ TSharedRef<SWidget> SServersPage::MakeFilter(const FText& Text, bool* bValue)
 TSharedRef<SWidget> SServersPage::MakeRow(const FBeaconBoxServerEntry& Server)
 {
 	FText State = Server.bPasswordProtected ? LOCTEXT("Password", "PASSWORD") : FText::FromString(Server.Map.ToUpper());
+	if (Server.Operator == EBeaconBoxServerOperator::Community)
+	{
+		State = LOCTEXT("Community", "COMMUNITY");
+	}
 	if (Server.Friends > 0)
 	{
 		State = FText::Format(LOCTEXT("Friends", "{0} {0}|plural(one=FRIEND,other=FRIENDS)"), Server.Friends);

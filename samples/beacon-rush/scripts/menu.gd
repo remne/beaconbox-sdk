@@ -136,8 +136,9 @@ func _on_servers_listed(request: int, servers: Array, _total: int) -> void:
 	for server: Dictionary in servers:
 		var button := Button.new()
 		var ping: Variant = server.get("ping_ms")
-		button.text = "%s%s   %s   %d/%d   %s" % [
-			"[password] " if server.password_protected else "", server.name, server.map,
+		button.text = "%s%s%s   %s   %d/%d   %s" % [
+			"[password] " if server.password_protected else "",
+			"[community] " if server.get("operator") == "community" else "", server.name, server.map,
 			server.players, server.max_players, "%d ms" % ping if ping != null else "no answer",
 		]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
