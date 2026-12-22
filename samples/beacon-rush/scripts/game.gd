@@ -1,16 +1,23 @@
 class_name Game
 extends Node
-## One running game. Practice and the server step the rules; a player on a
-## server sends what they press and draws what the server says.
+## One running game. Practice, the server and a player who hosts step the
+## rules; a player on a server sends what they press and draws what the
+## server says.
 ##
 ## The node has the same path on both sides, so Godot's RPCs find it.
 
 ## The map, the phase or the players changed (server and practice).
 signal map_changed(map_name: String)
-## A round the player was in ended (practice and player).
+## A round the player was in ended (practice, host and player).
 signal round_ended(won: bool, score: int)
+## The players changed (player and host). [param open_to_friends]: the server is not
+## in the list, so friends find it through this player's Join button.
+signal roster_changed(players: int, open_to_friends: bool)
+## The server let this player manage it, or no longer does (player).
+signal admin_changed(is_admin: bool)
 
-enum Mode { PRACTICE, SERVER, PLAYER }
+## HOST: the server, in a player's game, and the player plays in it.
+enum Mode { PRACTICE, SERVER, PLAYER, HOST }
 
 const _STATE_SECONDS := 1.0 / 20.0
 const _INPUT_SECONDS := 1.0 / 30.0
@@ -21,9 +28,14 @@ var mode := Mode.PRACTICE
 var rules: Match
 ## Whose view this is.
 var my_id := LOCAL_ID
+## On a server outside the list, players open it to their friends.
+var open_to_friends := false
+## Who plays, by ID, bots included (player and host).
+var names: Dictionary = {}
+## Whether this player may kick others and change the map.
+var is_admin := false
 
 var _bots: Array[Bot] = []
-var _names: Dictionary = {}
 ## Who plays, by peer (server).
 var _users: Dictionary[int, String] = {}
 var _since_state := 0.0
@@ -46,6 +58,34 @@ func start_server(map_name: String, bots: int) -> void:
 	_add_bots(bots)
 	BeaconBoxSession.player_joined.connect(_on_player_joined)
 	BeaconBoxSession.player_left.connect(_on_player_left)
+
+
+## The player's own game is the server, for friends who join it.
+func start_host(player_name: String, bots: int) -> void:
+	mode = Mode.HOST
+	is_admin = true
+	_open(Arena.names().pick_random())
+	rules.add_fighter(LOCAL_ID, player_name)
+	_add_bots(bots)
+	BeaconBoxSession.player_joined.connect(_on_player_joined)
+	BeaconBoxSession.player_left.connect(_on_player_left)
+	_share_names()
+
+
+## Removes a player from the game (admins only).
+func kick(peer_id: int) -> void:
+	if mode == Mode.HOST:
+		_kick(peer_id)
+	elif mode == Mode.PLAYER and is_admin:
+		_ask_kick.rpc_id(1, peer_id)
+
+
+## Moves everyone to the next map (admins only).
+func next_map() -> void:
+	if mode == Mode.HOST:
+		_next_map()
+	elif mode == Mode.PLAYER and is_admin:
+		_ask_next_map.rpc_id(1)
 
 
 func start_player() -> void:
@@ -84,7 +124,7 @@ func _physics_process(delta: float) -> void:
 		_send_input(delta)
 		_notice_round_end()
 		return
-	if mode == Mode.PRACTICE:
+	if mode == Mode.PRACTICE or mode == Mode.HOST:
 		rules.set_input(LOCAL_ID, _pressed(), _dash)
 		_dash = false
 	for bot in _bots:
@@ -94,7 +134,7 @@ func _physics_process(delta: float) -> void:
 	if rules.arena.name != _map:
 		_map = rules.arena.name
 		map_changed.emit(_map)
-	if mode == Mode.SERVER:
+	if mode == Mode.SERVER or mode == Mode.HOST:
 		_since_state += delta
 		if _since_state >= _STATE_SECONDS:
 			_since_state = 0.0
@@ -104,6 +144,8 @@ func _physics_process(delta: float) -> void:
 func _notice_round_end() -> void:
 	var ended := _phase == Match.Phase.PLAYING and rules.phase == Match.Phase.RESULTS
 	_phase = rules.phase
+	# A player's game cannot vouch for rounds: only a server with a key
+	# reports them (FR-SDK-23).
 	if ended and mode == Mode.SERVER:
 		for peer_id in _users:
 			BeaconBox.report_player_progress(_users[peer_id], RoundReport.of(rules, peer_id))
@@ -145,6 +187,7 @@ func _on_player_joined(peer_id: int, user_id: String, gamer_tag: String) -> void
 	if not user_id.is_empty():
 		_users[peer_id] = user_id
 	_share_names()
+	_tell_admin.rpc_id(peer_id, BeaconBoxSession.is_admin(peer_id))
 
 
 func _on_player_left(peer_id: int, _user_id: String) -> void:
@@ -154,10 +197,45 @@ func _on_player_left(peer_id: int, _user_id: String) -> void:
 
 
 func _share_names() -> void:
-	var names := {}
+	names = {}
 	for fighter: Match.Fighter in rules.fighters.values():
 		names[fighter.id] = fighter.name
-	_roster.rpc(names)
+	_roster.rpc(names, mode == Mode.SERVER and open_to_friends)
+	if mode == Mode.HOST:
+		roster_changed.emit(names.size(), false)
+
+
+func _kick(peer_id: int) -> void:
+	if peer_id != LOCAL_ID and BeaconBoxSession.players.has(peer_id):
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+
+
+func _next_map() -> void:
+	var maps := Arena.names()
+	rules.load_map(maps[(maps.find(rules.arena.name) + 1) % maps.size()])
+
+
+func _sender_is_admin() -> bool:
+	var sender := multiplayer.get_remote_sender_id()
+	return (mode == Mode.SERVER or mode == Mode.HOST) and BeaconBoxSession.is_admin(sender)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_kick(peer_id: int) -> void:
+	if _sender_is_admin():
+		_kick(peer_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_next_map() -> void:
+	if _sender_is_admin():
+		_next_map()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _tell_admin(admin: bool) -> void:
+	is_admin = admin
+	admin_changed.emit(admin)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -173,11 +251,13 @@ func _press_dash(move: Vector2) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _roster(names: Dictionary) -> void:
-	_names = names
+func _roster(new_names: Dictionary, open: bool) -> void:
+	names = new_names
+	open_to_friends = open
+	roster_changed.emit(names.size(), open)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _state(data: Array) -> void:
 	if mode == Mode.PLAYER and rules != null:
-		rules.apply(data, _names)
+		rules.apply(data, names)

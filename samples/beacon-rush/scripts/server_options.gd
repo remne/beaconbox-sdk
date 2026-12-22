@@ -6,6 +6,8 @@ extends RefCounted
 ##
 ## The server key is only read from BEACONBOX_SERVER_KEY, and the password
 ## belongs in BEACONRUSH_PASSWORD: other programs can see a command line.
+## Without a key, --unlisted runs the server outside BeaconBox's list. The
+## SDK reads --admins= (BeaconBox user IDs) itself.
 
 ## Players can only play on servers with the same value.
 const NET_VERSION := "1"
@@ -20,11 +22,14 @@ const _DEFAULTS := {
 	"max-players": "8",
 	"bots": "0",
 	"password": "",
+	"game-id": "",
 }
 
 var values := _DEFAULTS.duplicate()
 ## Only for this machine, without BeaconBox.
 var unverified := false
+## Outside BeaconBox's list, without a key: players' friends join it.
+var unlisted := false
 
 
 static func is_server(arguments: PackedStringArray) -> bool:
@@ -42,6 +47,11 @@ func read(arguments: PackedStringArray) -> String:
 			continue
 		if argument == "--unverified":
 			unverified = true
+			continue
+		if argument == "--unlisted":
+			unlisted = true
+			continue
+		if argument.begins_with("--admins="):
 			continue
 		var parts := argument.trim_prefix("--").split("=", true, 1)
 		if parts.size() != 2 or not _DEFAULTS.has(parts[0]):
@@ -81,4 +91,6 @@ func _check() -> String:
 		return "--max-players must be %d to %d" % [Match.MIN_PLAYERS, Match.MAX_PLAYERS]
 	if values.map not in Arena.names():
 		return "--map must be one of %s" % ", ".join(Arena.names())
+	if unlisted and str(values["game-id"]).is_empty():
+		return "--unlisted needs --game-id, the game's ID from Publishing Studio"
 	return ""

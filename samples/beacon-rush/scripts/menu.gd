@@ -3,7 +3,11 @@ extends Control
 ## The start screen: practice, the server list, and messages.
 
 signal practice_chosen
+signal host_chosen(password: String)
 signal server_chosen(address: String, server_id: String, password: String)
+
+## Where a player who hosts listens; pings come on the next port.
+const HOST_PORT := 7777
 
 const _ACCENT := Color("38bdf8")
 const _MUTED := Color("8691a2")
@@ -51,6 +55,20 @@ func _ready() -> void:
 	practice.custom_minimum_size.y = 44
 	practice.pressed.connect(practice_chosen.emit)
 	column.add_child(practice)
+
+	var host := Button.new()
+	host.text = "Host a game for friends"
+	host.custom_minimum_size.y = 44
+	host.pressed.connect(func() -> void: host_chosen.emit(_password.text))
+	column.add_child(host)
+	var hint := Label.new()
+	hint.text = (
+		"Friends join you through BeaconBox. Forward UDP ports %d and %d in your router "
+		+ "to this computer. The password below applies, if you type one."
+	) % [HOST_PORT, HOST_PORT + 1]
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", _MUTED)
+	column.add_child(hint)
 
 	var row := HBoxContainer.new()
 	column.add_child(row)
