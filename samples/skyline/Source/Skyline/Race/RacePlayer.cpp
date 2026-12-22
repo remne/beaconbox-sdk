@@ -7,7 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "InputCoreTypes.h"
-#include "BeaconBoxServer.h"
+#include "BeaconBox/RaceServer.h"
 #include "Menu/PauseScreen.h"
 #include "Race/RaceCamera.h"
 #include "Race/RaceMode.h"
@@ -18,9 +18,7 @@ namespace
 	/** The rules, if this player may change them: the server asks BeaconBox's SDK. */
 	ARaceMode* AdminsRules(const ARacePlayer& Player)
 	{
-		const UBeaconBoxServer* Server = UBeaconBoxServer::Get();
-		const bool bAdmin = Server != nullptr && Server->IsRunning() && Server->IsAdmin(&Player);
-		return bAdmin ? Player.GetWorld()->GetAuthGameMode<ARaceMode>() : nullptr;
+		return URaceServer::IsAdmin(&Player) ? Player.GetWorld()->GetAuthGameMode<ARaceMode>() : nullptr;
 	}
 }
 

@@ -21,7 +21,6 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	/** How a text is drawn. Sizes and places are for a screen 1080 high. */
@@ -57,9 +56,6 @@ private:
 	/** For a player who hosts: a friend got no answer from this game. */
 	void DrawUnreachable();
 
-	UFUNCTION()
-	void HostUnreachable();
-
 	/** Fonts, from ULook. */
 	const UFont* Display = nullptr;
 	const UFont* Label = nullptr;
@@ -69,6 +65,4 @@ private:
 	float Wide = 1920;
 	/** The speed as shown, which follows the real one softly. */
 	float ShownSpeed = 0;
-	/** When the notice for the host goes away, in real seconds. */
-	double UnreachableUntil = 0;
 };

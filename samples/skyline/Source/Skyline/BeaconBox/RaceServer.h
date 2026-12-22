@@ -5,6 +5,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "RaceServer.generated.h"
 
+class AController;
 enum class ERacePhase : uint8;
 struct FBeaconBoxReported;
 struct FBeaconBoxResult;
@@ -30,6 +31,13 @@ public:
 	 */
 	static void Describe(FBeaconBoxServerInfo& Info);
 
+	/**
+	 * Whether this player may kick runners and change the rules: an admin
+	 * from -Admins=, the host of the race, or the owner of a community
+	 * server's key. The SDK knows; never trust a flag a player sends.
+	 */
+	static bool IsAdmin(const AController* Player);
+
 	virtual void OnWorldBeginPlay(UWorld& World) override;
 	virtual void Deinitialize() override;
 
@@ -42,6 +50,9 @@ private:
 
 	UFUNCTION()
 	void Registered(const FString& ServerId);
+	/** A server without a key, or a race a player hosts, checks tickets now. */
+	UFUNCTION()
+	void Ready();
 	UFUNCTION()
 	void OutOfReach(const FString& Message);
 	UFUNCTION()

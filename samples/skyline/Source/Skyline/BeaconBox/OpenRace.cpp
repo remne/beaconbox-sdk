@@ -10,16 +10,36 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogOpenRace, Log, All);
 
+namespace
+{
+	/** How long the host sees that a friend could not reach them. */
+	constexpr double UnreachableSeconds = 15;
+}
+
 void UOpenRace::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UOpenRace::Look), 1);
+	if (UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get())
+	{
+		BeaconBox->OnHostUnreachable.AddDynamic(this, &UOpenRace::HostUnreachable);
+	}
 }
 
 void UOpenRace::Deinitialize()
 {
 	FTSTicker::RemoveTicker(Ticker);
+	if (UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get())
+	{
+		BeaconBox->OnHostUnreachable.RemoveAll(this);
+	}
 	Super::Deinitialize();
+}
+
+void UOpenRace::HostUnreachable()
+{
+	UE_LOG(LogOpenRace, Warning, TEXT("A friend could not reach this race: forward the game's UDP ports"));
+	UnreachableUntil = FPlatformTime::Seconds() + UnreachableSeconds;
 }
 
 void UOpenRace::SetFriendsJoin(bool bValue)

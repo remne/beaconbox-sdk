@@ -49,6 +49,7 @@ void URaceServer::OnWorldBeginPlay(UWorld& World)
 
 	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
 	Server->OnRegistered.AddDynamic(this, &URaceServer::Registered);
+	Server->OnReady.AddDynamic(this, &URaceServer::Ready);
 	Server->OnOutOfReach.AddDynamic(this, &URaceServer::OutOfReach);
 	Server->OnRefused.AddDynamic(this, &URaceServer::Refused);
 	Server->OnClosed.AddDynamic(this, &URaceServer::Closed);
@@ -60,6 +61,7 @@ void URaceServer::Deinitialize()
 	if (UBeaconBoxServer* Server = UBeaconBoxServer::Get())
 	{
 		Server->OnRegistered.RemoveAll(this);
+		Server->OnReady.RemoveAll(this);
 		Server->OnOutOfReach.RemoveAll(this);
 		Server->OnRefused.RemoveAll(this);
 		Server->OnClosed.RemoveAll(this);
@@ -126,6 +128,17 @@ void URaceServer::PlayerReported(const FString& UserId, const FBeaconBoxResult& 
 void URaceServer::Registered(const FString& ServerId)
 {
 	UE_LOG(LogRaceServer, Display, TEXT("In the server list as %s, answers pings on port %d."), *ServerId, UBeaconBoxServer::Get()->GetQueryPort());
+}
+
+bool URaceServer::IsAdmin(const AController* Player)
+{
+	const UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+	return Server != nullptr && Server->IsRunning() && Server->IsAdmin(Player);
+}
+
+void URaceServer::Ready()
+{
+	UE_LOG(LogRaceServer, Log, TEXT("The race is not in the server list; it checks tickets with BeaconBox's keys"));
 }
 
 void URaceServer::OutOfReach(const FString& Message)

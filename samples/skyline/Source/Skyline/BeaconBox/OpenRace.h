@@ -30,7 +30,16 @@ public:
 	/** Whether friends can join right now. */
 	bool IsOpen() const { return !Shown.IsEmpty(); }
 
+	/**
+	 * For a player who hosts: a friend's game got no answer from this one
+	 * lately, so the host should forward the ports.
+	 */
+	bool IsUnreachable() const { return FPlatformTime::Seconds() < UnreachableUntil; }
+
 private:
+	UFUNCTION()
+	void HostUnreachable();
+
 	/** Tells BeaconBox when the server, the choice or the number of runners changes. */
 	bool Look(float);
 
@@ -38,4 +47,6 @@ private:
 	/** What BeaconBox knows; empty while friends cannot join. */
 	FString Shown;
 	FTSTicker::FDelegateHandle Ticker;
+	/** When the host's notice goes away, in real seconds. */
+	double UnreachableUntil = 0;
 };

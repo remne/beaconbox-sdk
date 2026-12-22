@@ -3,7 +3,6 @@
 #include "Race/RaceMode.h"
 
 #include "BeaconBox/RaceServer.h"
-#include "BeaconBoxServer.h"
 #include "Course/Courses.h"
 #include "Engine/World.h"
 #include "GameFramework/GameSession.h"
@@ -84,8 +83,7 @@ void ARaceMode::PostLogin(APlayerController* Player)
 			++Number;
 		}
 		State->ColorNumber = Number;
-		const UBeaconBoxServer* Server = UBeaconBoxServer::Get();
-		State->bAdmin = Server != nullptr && Server->IsRunning() && Server->IsAdmin(Player);
+		State->bAdmin = URaceServer::IsAdmin(Player);
 	}
 	Super::PostLogin(Player);
 }

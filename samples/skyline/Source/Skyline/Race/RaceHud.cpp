@@ -2,10 +2,11 @@
 
 #include "Race/RaceHud.h"
 
-#include "BeaconBoxSubsystem.h"
+#include "BeaconBox/OpenRace.h"
 #include "CanvasItem.h"
 #include "Course/Courses.h"
 #include "Engine/Canvas.h"
+#include "Engine/GameInstance.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -39,7 +40,6 @@ namespace
 	constexpr double GoSeconds = 0.9;
 	/** The countdown's numbers shrink from this size to their own. */
 	constexpr float PopZoom = 1.35f;
-	constexpr double UnreachableSeconds = 15;
 
 	FLinearColor Faded(const FLinearColor& Color, float Share)
 	{
@@ -53,29 +53,13 @@ void ARaceHud::BeginPlay()
 	const ULook& Look = ULook::Get(*this);
 	Display = Look.GetDisplay();
 	Label = Look.GetLabel();
-	if (UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get())
-	{
-		BeaconBox->OnHostUnreachable.AddDynamic(this, &ARaceHud::HostUnreachable);
-	}
 }
 
-void ARaceHud::EndPlay(const EEndPlayReason::Type Reason)
-{
-	if (UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get())
-	{
-		BeaconBox->OnHostUnreachable.RemoveAll(this);
-	}
-	Super::EndPlay(Reason);
-}
-
-void ARaceHud::HostUnreachable()
-{
-	UnreachableUntil = FPlatformTime::Seconds() + UnreachableSeconds;
-}
 
 void ARaceHud::DrawUnreachable()
 {
-	if (FPlatformTime::Seconds() < UnreachableUntil)
+	const UOpenRace* OpenRace = GetGameInstance()->GetSubsystem<UOpenRace>();
+	if (OpenRace != nullptr && OpenRace->IsUnreachable())
 	{
 		Write(TEXT("A FRIEND COULD NOT REACH YOUR RACE. FORWARD UDP PORTS 7777 AND 7778 IN YOUR ROUTER."), Wide / 2, DesignHeight - 150, { .Font = Label, .Height = 26, .Color = Hot, .Anchor = 0.5f });
 	}
