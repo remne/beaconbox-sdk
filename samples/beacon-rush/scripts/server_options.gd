@@ -19,6 +19,7 @@ const _DEFAULTS := {
 	"port": "7777",
 	"query-port": "7778",
 	"map": "Harbor",
+	"mode": "Rush",
 	"max-players": "8",
 	"bots": "0",
 	"password": "",
@@ -72,7 +73,7 @@ func registration() -> Dictionary:
 		"game_port": number("port"),
 		"query_port": number("query-port"),
 		"map": values.map,
-		"mode": "Rush",
+		"mode": values.mode,
 		"max_players": number("max-players"),
 		"net_version": NET_VERSION,
 	}
@@ -89,6 +90,8 @@ func _check() -> String:
 		return "--port and --query-port must differ"
 	if number("max-players") < Match.MIN_PLAYERS or number("max-players") > Match.MAX_PLAYERS:
 		return "--max-players must be %d to %d" % [Match.MIN_PLAYERS, Match.MAX_PLAYERS]
+	if Match.mode_named(values.mode) == -1:
+		return "--mode must be one of %s" % ", ".join(Match.MODE_NAMES)
 	if values.map not in Arena.names():
 		return "--map must be one of %s" % ", ".join(Arena.names())
 	if unlisted and str(values["game-id"]).is_empty():

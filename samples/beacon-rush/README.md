@@ -4,12 +4,18 @@ The sample game of the BeaconBox SDK for Godot: a top-down arena for 2 to 8 play
 
 Stand alone in a circle to claim its beacon. Every beacon you hold scores a point per second. A dash knocks others back. A round takes three minutes, then the next map starts.
 
+It has three modes:
+
+- **Rush:** every player for themselves. The most points win.
+- **Team Rush:** two teams, Blue and Amber. Team mates claim beacons together, are not knocked by each other's dashes and score for their team.
+- **Knockout:** every knock costs one of three lives. The last fighter standing wins; when the time runs out, more lives win.
+
 ## Try it
 
 1. Copy the folder `godot/addons` of this repository into this folder, next to `project.godot`.
 2. Open the project in Godot 4.7 or later and run it.
 
-**Practice against bots** works without BeaconBox. Servers are listed when BeaconBox started the game.
+Choose the mode in the menu. **Practice against bots** works without BeaconBox. Servers and lobbies are listed when BeaconBox started the game.
 
 ## Host a game for friends
 
@@ -18,6 +24,17 @@ Stand alone in a circle to claim its beacon. Every beacon you hold scores a poin
 Friends reach you over the internet, so forward UDP ports `7777` and `7778` in your router to your computer. When a friend cannot reach you, the game says so. You are the admin: you can kick players and change the map.
 
 A round played this way does not count for achievements and leaderboards: only a server with a key reports rounds.
+
+## Play in a lobby
+
+A lobby gathers players before a match, and is optional: everything above works without one. **Create a lobby** opens one that your friends join from your profile in BeaconBox; you can invite players there, or make it open to anyone, and then it is listed in everyone's menu.
+
+In the lobby the owner chooses the mode and the map, everyone picks a team for Team Rush, and everyone says when they are ready. The owner then starts the match:
+
+- **On your PC:** your game is the server, as with **Host a game for friends**, and BeaconBox sends everyone else to it. After one round everyone is back in the lobby.
+- **On a server** from the list that plays the lobby's mode: everyone is sent there. The owner's **Leave** button takes everyone back to the lobby. A dedicated server does not know the lobby's teams; it puts players on even teams.
+
+The lobby's settings (`mode`, `map`) and each member's values (`team`, `ready`) are the game's own text: BeaconBox keeps them and tells every member, but never reads them. See `scripts/lobby_screen.gd` and the lobby part of `scripts/main.gd`.
 
 ## Run a server
 
@@ -34,6 +51,7 @@ godot --headless --path samples/beacon-rush -- --server --name=EU-1
 | `--address` | the sender's address | Where players connect, if it differs |
 | `--port`, `--query-port` | `7777`, `7778` | Both UDP |
 | `--map` | `Harbor` | `Harbor` or `Foundry` |
+| `--mode` | `Rush` | `Rush`, `Team Rush` or `Knockout`; shown in the server list |
 | `--max-players` | `8` | 2 to 8 |
 | `--bots` | `0` | Make room when the server is full |
 | `--unverified` | | No BeaconBox, and only this machine can connect |
@@ -73,11 +91,12 @@ BEACONBOX_SERVER_KEY=... docker compose -f deploy/docker-compose.yml up -d
 
 | File | |
 |---|---|
-| `scripts/main.gd` | Starts as server or with the menu; joins from BeaconBox |
+| `scripts/main.gd` | Starts as server or with the menu; joins from BeaconBox; starts a lobby's match |
 | `scripts/game.gd` | Networking: input to the server, snapshots back |
-| `scripts/match.gd` | The rules, without graphics or networking |
+| `scripts/match.gd` | The rules of the three modes, without graphics or networking |
 | `scripts/arena.gd`, `scripts/bot.gd` | Maps and bots |
 | `scripts/career.gd`, `scripts/career_save.gd` | The player's record, kept as a cloud save |
 | `scripts/round_report.gd` | What a round means for achievements, stats and leaderboards |
 | `scripts/menu.gd`, `scripts/view.gd` | The server list, the Host button and the drawing |
 | `scripts/admin_panel.gd` | Kick and change the map, for admins |
+| `scripts/lobby_screen.gd`, `scripts/lobby_teams.gd` | The lobby: members, teams, ready, the owner's settings and start |

@@ -1,6 +1,6 @@
 extends Node
-## Starts as a dedicated server or with the menu, and moves between the menu
-## and a game.
+## Starts as a dedicated server or with the menu, and moves between the menu,
+## a lobby and a game.
 
 const _PRACTICE_BOTS := 3
 ## Company for a host alone; each friend who joins takes a bot's place.
@@ -18,6 +18,9 @@ var _target := ""
 var _target_password := ""
 ## This player opened the server to their friends.
 var _shared := false
+var _lobby_screen: LobbyScreen
+## The game is the match of the player's lobby.
+var _lobby_match := false
 
 
 func _ready() -> void:
@@ -33,10 +36,16 @@ func _ready() -> void:
 	_menu.practice_chosen.connect(_practice)
 	_menu.server_chosen.connect(_join)
 	_menu.host_chosen.connect(_host)
+	_menu.lobby_chosen.connect(_create_lobby)
+	_lobby_screen = LobbyScreen.new()
+	add_child(_lobby_screen)
+	_lobby_screen.hide()
+	_lobby_screen.start_chosen.connect(_start_lobby_match)
+	_lobby_screen.leave_chosen.connect(BeaconBox.leave_lobby)
 	_leave.text = "Leave"
 	_leave.position = Vector2(12, 12)
 	_leave.focus_mode = Control.FOCUS_NONE
-	_leave.pressed.connect(_show_menu.bind(""))
+	_leave.pressed.connect(_leave_game)
 	add_child(_leave)
 	_leave.hide()
 	_notice.position = Vector2(12, 56)
@@ -46,6 +55,13 @@ func _ready() -> void:
 	BeaconBox.host_unreachable.connect(_on_host_unreachable)
 	# Join in the BeaconBox client, before or while the game runs.
 	BeaconBox.join_requested.connect(_join.bind(""))
+	# Lobbies: a friend's from the BeaconBox client, the match's address,
+	# and the way back.
+	BeaconBox.lobby_join_requested.connect(BeaconBox.join_lobby)
+	BeaconBox.lobby_entered.connect(_on_lobby_entered)
+	BeaconBox.lobby_left.connect(_on_lobby_left)
+	BeaconBox.lobby_match_started.connect(_on_lobby_match_started)
+	BeaconBox.lobby_match_ended.connect(_on_lobby_match_ended)
 	# A LAN party without the internet still plays: fighters from the local
 	# network come in without a ticket, unverified, and nothing is reported
 	# for them.
@@ -58,26 +74,36 @@ func _ready() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and _game != null and _leave.visible:
-		_show_menu("")
+		_leave_game()
+
+
+func _leave_game() -> void:
+	# The owner of a lobby takes everyone back to it.
+	if _lobby_match and _lobby_screen.is_owner():
+		BeaconBox.end_lobby_match()
+	_show_menu("")
 
 
 func _practice() -> void:
 	_close_game()
 	_open_game()
-	_game.start_practice(BeaconBox.get_user().get("gamer_tag", "You"), _PRACTICE_BOTS)
+	_game.start_practice(
+		BeaconBox.get_user().get("gamer_tag", "You"), _PRACTICE_BOTS, _menu.chosen_mode()
+	)
 	_show_game("Practice")
 
 
 func _host(password: String) -> void:
 	_show_menu("")
+	var mode := _menu.chosen_mode()
 	var problem := BeaconBoxSession.host_for_friends(
-		Menu.HOST_PORT, Match.MAX_PLAYERS - 1, password, {"mode": "Rush"}
+		Menu.HOST_PORT, Match.MAX_PLAYERS - 1, password, {"mode": Match.MODE_NAMES[mode]}
 	)
 	if not problem.is_empty():
 		_menu.tell("You cannot host: %s" % problem)
 		return
 	_open_game()
-	_game.start_host(BeaconBox.get_user().get("gamer_tag", "You"), _HOST_BOTS)
+	_game.start_host(BeaconBox.get_user().get("gamer_tag", "You"), _HOST_BOTS, mode)
 	_game.map_changed.connect(
 		func(map: String) -> void: BeaconBox.update_server({"map": map})
 	)
@@ -89,6 +115,67 @@ func _join(address: String, server_id: String, password: String) -> void:
 	_target = address
 	_target_password = password
 	BeaconBoxSession.join(address, server_id, password)
+
+
+func _create_lobby() -> void:
+	var settings := {"mode": Match.MODE_NAMES[_menu.chosen_mode()], "map": Arena.names()[0]}
+	if BeaconBox.create_lobby(Match.MAX_PLAYERS, "friends", settings) == 0:
+		_menu.tell("Start the game from BeaconBox to use lobbies.")
+
+
+func _on_lobby_entered(lobby: Dictionary) -> void:
+	BeaconBox.set_member_values(LobbyTeams.values_for_newcomer(lobby))
+	_show_menu("")
+
+
+func _on_lobby_left(_lobby_id: String, reason: String) -> void:
+	# Practice goes on; anything else ends in the menu.
+	if _game != null and not _lobby_match:
+		_lobby_screen.hide()
+		return
+	var why := {
+		"kicked": "The owner removed you from the lobby.",
+		"idle": "The lobby closed: nothing happened in it for a long time.",
+	}
+	_show_menu(why.get(reason, ""))
+
+
+## The owner starts the match on their own PC, or sends everyone to a
+## server; members are sent there with [signal BeaconBox.lobby_match_started].
+func _start_lobby_match(server: Dictionary) -> void:
+	var lobby := BeaconBox.get_lobby()
+	if not server.is_empty():
+		BeaconBox.start_lobby_match(
+			"%s:%d" % [server.address, server.game_port], server.server_id, false
+		)
+		return
+	var mode := maxi(Match.mode_named(lobby.settings.get("mode", "")), 0)
+	var map: String = lobby.settings.get("map", "")
+	var problem := BeaconBoxSession.host_lobby_match(
+		Menu.HOST_PORT, Match.MAX_PLAYERS - 1, "", {"mode": Match.MODE_NAMES[mode], "map": map}
+	)
+	if not problem.is_empty():
+		_lobby_screen.tell("You cannot host: %s" % problem)
+		return
+	_open_game()
+	_game.single_round = true
+	_game.start_host(
+		BeaconBox.get_user().get("gamer_tag", "You"), 0, mode, map,
+		LobbyTeams.teams_of(lobby), LobbyTeams.team_of(_lobby_screen.my_values())
+	)
+	_game.match_over.connect(_leave_game)
+	_lobby_match = true
+	_show_game("In a lobby match")
+
+
+func _on_lobby_match_started(connect: String, server_id: String) -> void:
+	_join(connect, server_id, "")
+	_lobby_match = true
+
+
+func _on_lobby_match_ended() -> void:
+	if _lobby_match:
+		_show_menu("")
 
 
 func _on_joined() -> void:
@@ -133,6 +220,7 @@ func _show_game(presence: String) -> void:
 	_admin.game = _game
 	add_child(_admin)
 	_menu.hide()
+	_lobby_screen.hide()
 	_leave.show()
 	BeaconBox.set_rich_presence(presence)
 
@@ -152,6 +240,16 @@ func _show_menu(message: String) -> void:
 		_shared = false
 	_notice.hide()
 	_leave.hide()
+	_lobby_match = false
+	# A player in a lobby goes back to it.
+	if not BeaconBox.get_lobby().is_empty():
+		_menu.hide()
+		_lobby_screen.show()
+		_lobby_screen.refresh()
+		_lobby_screen.tell(message)
+		BeaconBox.set_rich_presence("In a lobby")
+		return
+	_lobby_screen.hide()
 	_menu.show()
 	_menu.tell(message)
 	_menu.refresh()
@@ -177,7 +275,9 @@ func _serve(arguments: PackedStringArray) -> void:
 	if problem.is_empty():
 		_log_server()
 		_open_game()
-		_game.start_server(options.values.map, options.number("bots"))
+		_game.start_server(
+			options.values.map, options.number("bots"), Match.mode_named(options.values.mode)
+		)
 		_game.map_changed.connect(
 			func(map: String) -> void: BeaconBox.update_server({"map": map})
 		)

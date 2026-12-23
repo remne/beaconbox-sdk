@@ -19,6 +19,13 @@ func _initialize() -> void:
 	_round_ends_on_the_next_map()
 	_snapshot_round_trip()
 	_bots_play_a_round()
+	_teams_are_even()
+	_team_mates_claim_together()
+	_team_rush_scores_for_the_team()
+	_knockout_takes_lives()
+	_last_one_standing_wins()
+	_modes_survive_the_network()
+	_lobby_values()
 	_server_options()
 	_rounds_are_reported()
 	_career_adds_up()
@@ -164,6 +171,118 @@ func _bots_play_a_round() -> void:
 		_check("%s: bots find their way to beacons" % map, scorers.size() >= 3)
 
 
+## A running round of [param mode] with fighters 1 to [param count].
+func _round_of(mode: Match.Mode, count: int) -> Match:
+	var game := Match.new("Harbor", mode)
+	for id in range(1, count + 1):
+		game.add_fighter(id, "P%d" % id)
+	game.step(STEP)
+	return game
+
+
+func _teams_are_even() -> void:
+	var game := _round_of(Match.Mode.TEAM_RUSH, 4)
+	var teams := game.fighters.values().map(func(fighter: Match.Fighter) -> int: return fighter.team)
+	_check("newcomers even out the teams", teams == [0, 1, 0, 1])
+	_check("a lobby's team is kept", game.add_fighter(5, "P5", false, 1).team == 1)
+
+
+func _team_mates_claim_together() -> void:
+	var game := _round_of(Match.Mode.TEAM_RUSH, 4)
+	var beacon := game.beacons[0]
+	game.fighters[1].position = beacon.position - Vector2(30, 0)
+	game.fighters[3].position = beacon.position + Vector2(30, 0)
+	_run(game, Match.CLAIM_SECONDS + 0.1)
+	_check("two team mates claim a beacon", game.fighters.has(beacon.owner) and game.fighters[beacon.owner].team == 0)
+	game.fighters[2].position = beacon.position
+	game.fighters[1].position = game.arena.spawns[0]
+	game.fighters[3].position = game.arena.spawns[2]
+	_run(game, Match.CLAIM_SECONDS / 2)
+	game.fighters[2].position = game.arena.spawns[1]
+	game.fighters[4].position = beacon.position
+	_run(game, Match.CLAIM_SECONDS / 2 + 0.1)
+	_check("a team mate finishes a started claim", game.fighters[beacon.owner].team == 1)
+	game.fighters[1].position = game.arena.spawns[0]
+	game.fighters[1].velocity = Vector2.ZERO
+	game.fighters[3].position = game.fighters[1].position + Vector2(60, 0)
+	game.set_input(1, Vector2.RIGHT, true)
+	_run(game, 0.2)
+	_check("team mates do not knock each other", game.fighters[3].stun_left == 0.0)
+
+
+func _team_rush_scores_for_the_team() -> void:
+	var game := _round_of(Match.Mode.TEAM_RUSH, 4)
+	game.beacons[0].owner = 3
+	_run(game, 4.0)
+	_check("a beacon scores for its team", absf(game.team_scores[0] - 4.0) < 0.2 and game.team_scores[1] == 0.0)
+	_run(game, Match.ROUND_SECONDS)
+	_check("the team ahead wins", game.has_won(1) and game.has_won(3) and not game.has_won(2))
+	_check("and says so", game.winner_text() == "Team Blue wins")
+	_check("the report agrees", {"stat": "wins", "value": 1} in RoundReport.of(game, 1).stats)
+
+
+func _knockout_takes_lives() -> void:
+	var game := _round_of(Match.Mode.KNOCKOUT, 3)
+	var ada := game.fighters[1]
+	var bo := game.fighters[2]
+	for knock in Match.KNOCKOUT_LIVES:
+		ada.position = Vector2(200, 450)
+		bo.position = Vector2(270, 450)
+		ada.velocity = Vector2.ZERO
+		bo.velocity = Vector2.ZERO
+		ada.dash_wait = 0.0
+		bo.stun_left = 0.0
+		game.set_input(1, Vector2.RIGHT, true)
+		_run(game, 0.25)
+		_check("one dash takes one life", bo.lives == Match.KNOCKOUT_LIVES - knock - 1)
+	_check("then they are out", bo.out)
+	var at := bo.position
+	game.set_input(2, Vector2.LEFT, true)
+	_run(game, 0.5)
+	_check("and stand still", bo.position == at)
+	_check("the round goes on with two", game.phase == Match.Phase.PLAYING)
+	_check("who stands ranks first", game.ranking()[-1].id == 2)
+
+
+func _last_one_standing_wins() -> void:
+	var game := _round_of(Match.Mode.KNOCKOUT, 2)
+	game.fighters[2].lives = 1
+	game.fighters[1].position = Vector2(200, 450)
+	game.fighters[2].position = Vector2(270, 450)
+	game.set_input(1, Vector2.RIGHT, true)
+	_run(game, 0.25)
+	_check("the last one standing ends the round", game.phase == Match.Phase.RESULTS)
+	_check("and wins it", game.has_won(1) and not game.has_won(2))
+	_run(game, Match.RESULTS_SECONDS + 0.1)
+	_check("everyone is back for the next", not game.fighters[2].out and game.fighters[2].lives == Match.KNOCKOUT_LIVES)
+
+
+func _modes_survive_the_network() -> void:
+	var game := _round_of(Match.Mode.TEAM_RUSH, 2)
+	game.team_scores[1] = 12.0
+	var copy := Match.new("Harbor")
+	copy.apply(bytes_to_var(var_to_bytes(game.snapshot())), {})
+	_check("the copy plays the same mode", copy.mode == Match.Mode.TEAM_RUSH)
+	_check("with the teams", copy.fighters[2].team == 1 and copy.team_scores[1] == 12.0)
+	game = _round_of(Match.Mode.KNOCKOUT, 2)
+	game.fighters[2].lives = 0
+	game.fighters[2].out = true
+	copy.apply(bytes_to_var(var_to_bytes(game.snapshot())), {})
+	_check("and who is out", copy.mode == Match.Mode.KNOCKOUT and copy.fighters[2].out)
+
+
+func _lobby_values() -> void:
+	var lobby := {"members": [
+		{"user_id": "a", "values": {"team": "0", "ready": "yes"}},
+		{"user_id": "b", "values": {"team": "1", "ready": "no"}},
+		{"user_id": "c", "values": {}},
+	]}
+	_check("a newcomer joins the smaller team", LobbyTeams.values_for_newcomer(lobby) == {"team": "0", "ready": "no"})
+	_check("teams by user", LobbyTeams.teams_of(lobby) == {"a": 0, "b": 1, "c": 0})
+	_check("a mode is found by name", Match.mode_named("Team Rush") == Match.Mode.TEAM_RUSH)
+	_check("and an unknown one is not", Match.mode_named("Tag") == -1)
+
+
 func _server_options() -> void:
 	var options := ServerOptions.new()
 	var problem := options.read(["--server", "--name=EU #1", "--port=8000"])
@@ -172,6 +291,10 @@ func _server_options() -> void:
 	_check("no address is sent unasked", not options.registration().has("address"))
 	_check("a typo is refused", not ServerOptions.new().read(["--unverified", "--nmae=x"]).is_empty())
 	_check("a bad port, too", not ServerOptions.new().read(["--unverified", "--port=99999"]).is_empty())
+	options = ServerOptions.new()
+	_check("a mode is taken", options.read(["--server", "--mode=Knockout"]).is_empty())
+	_check("and listed", options.registration().mode == "Knockout")
+	_check("an unknown one is not", not ServerOptions.new().read(["--mode=Tag"]).is_empty())
 
 
 func _career_adds_up() -> void:

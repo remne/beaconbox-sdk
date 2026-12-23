@@ -5,8 +5,18 @@ extends RefCounted
 ##
 ## Stand alone in a beacon's circle to claim it. Each beacon gives its owner
 ## a point per second. A dash knocks others back.
+##
+## Three modes: in Rush everyone plays for themselves. In Team Rush two
+## teams claim beacons together and score for their team. In Knockout every
+## knock costs a life, and the last fighter standing wins.
 
 enum Phase { WAITING, PLAYING, RESULTS }
+enum Mode { RUSH, TEAM_RUSH, KNOCKOUT }
+
+## As players and the server list see the modes.
+const MODE_NAMES: Array[String] = ["Rush", "Team Rush", "Knockout"]
+const TEAM_NAMES: Array[String] = ["Blue", "Amber"]
+const KNOCKOUT_LIVES := 3
 
 const PLAYER_RADIUS := 22.0
 const ROUND_SECONDS := 180.0
@@ -22,6 +32,8 @@ const _DASH_SECONDS := 0.16
 const _DASH_COOLDOWN := 1.4
 const _KNOCK_SPEED := 800.0
 const _STUN_SECONDS := 0.4
+## No fighter or team has it: bots count down from -1, players up from 1.
+const _NO_SIDE := -1000
 
 ## What a player does and where they are.
 class Fighter:
@@ -38,6 +50,12 @@ class Fighter:
 	var dash_left := 0.0
 	var dash_wait := 0.0
 	var stun_left := 0.0
+	## 0 or 1; it counts in Team Rush.
+	var team := 0
+	## Knockout: knocks left before they are out.
+	var lives := KNOCKOUT_LIVES
+	## Knockout: out of this round; they watch.
+	var out := false
 	## What happened in this round.
 	var claims := 0
 	var first_claim_ms := 0
@@ -55,14 +73,54 @@ class Beacon:
 
 
 var arena: Arena
+var mode := Mode.RUSH
 var phase := Phase.WAITING
 var time_left := 0.0
 var fighters: Dictionary[int, Fighter] = {}
 var beacons: Array[Beacon] = []
+## Team Rush: the points of each team.
+var team_scores: Array[float] = [0.0, 0.0]
 
 
-func _init(map_name: String) -> void:
+func _init(map_name: String, game_mode := Mode.RUSH) -> void:
+	mode = game_mode
 	load_map(map_name)
+
+
+## The mode called [param text], as in [constant MODE_NAMES]; -1 for none.
+static func mode_named(text: String) -> int:
+	return MODE_NAMES.find(text)
+
+
+## Whether [param a] and [param b] play on the same side: in Team Rush a
+## team, otherwise each fighter alone.
+func same_side(a: Fighter, b: Fighter) -> bool:
+	return a.id == b.id or (mode == Mode.TEAM_RUSH and a.team == b.team)
+
+
+## Whether [param id] won the round that ended.
+func has_won(id: int) -> bool:
+	if not fighters.has(id):
+		return false
+	if mode == Mode.TEAM_RUSH:
+		return winning_team() == fighters[id].team
+	return ranking()[0].id == id
+
+
+## Team Rush: the team ahead, or -1 for a draw.
+func winning_team() -> int:
+	if int(team_scores[0]) == int(team_scores[1]):
+		return -1
+	return 0 if team_scores[0] > team_scores[1] else 1
+
+
+## What the results say.
+func winner_text() -> String:
+	if mode == Mode.TEAM_RUSH:
+		var team := winning_team()
+		return "A draw" if team == -1 else "Team %s wins" % TEAM_NAMES[team]
+	var order := ranking()
+	return "" if order.is_empty() else "%s wins" % order[0].name
 
 
 ## Puts everyone on [param map_name] and waits for a round.
@@ -73,11 +131,15 @@ func load_map(map_name: String) -> void:
 	_reset_round()
 
 
-func add_fighter(id: int, fighter_name: String, is_bot := false) -> Fighter:
+## Adds a fighter on [param team], or on the smaller team for -1.
+func add_fighter(id: int, fighter_name: String, is_bot := false, team := -1) -> Fighter:
 	var fighter := Fighter.new()
 	fighter.id = id
 	fighter.name = fighter_name
 	fighter.is_bot = is_bot
+	fighter.team = team if team == 0 or team == 1 else _smaller_team()
+	# Who comes during a round of Knockout waits for the next.
+	fighter.out = mode == Mode.KNOCKOUT and phase == Phase.PLAYING
 	var taken := fighters.values().map(func(other: Fighter) -> int: return other.slot)
 	while fighter.slot in taken:
 		fighter.slot += 1
@@ -88,6 +150,10 @@ func add_fighter(id: int, fighter_name: String, is_bot := false) -> Fighter:
 
 func remove_fighter(id: int) -> void:
 	fighters.erase(id)
+	_free_beacons_of(id)
+
+
+func _free_beacons_of(id: int) -> void:
 	for beacon in beacons:
 		if beacon.owner == id:
 			beacon.owner = 0
@@ -115,12 +181,15 @@ func step(delta: float) -> void:
 			_step_beacon(beacon, delta)
 
 
-## The fighters, best first.
+## The fighters, best first. In Knockout who stands beats who is out, and
+## more lives beat more points.
 func ranking() -> Array[Fighter]:
 	var order: Array[Fighter] = []
 	order.assign(fighters.values())
 	order.sort_custom(
 		func(a: Fighter, b: Fighter) -> bool:
+			if mode == Mode.KNOCKOUT and (a.out != b.out or a.lives != b.lives):
+				return b.out if a.out != b.out else a.lives > b.lives
 			return a.slot < b.slot if int(a.score) == int(b.score) else a.score > b.score
 	)
 	return order
@@ -133,16 +202,18 @@ func snapshot() -> Array:
 		people.append([
 			fighter.id, fighter.slot, fighter.position, fighter.velocity, int(fighter.score),
 			fighter.dash_left > 0.0, fighter.stun_left > 0.0, fighter.dash_wait,
+			fighter.team, fighter.lives, fighter.out,
 		])
 	var places := beacons.map(
 		func(beacon: Beacon) -> Array: return [beacon.owner, beacon.claimer, beacon.progress]
 	)
-	return [arena.name, phase, time_left, people, places]
+	return [arena.name, phase, time_left, people, places, mode, team_scores]
 
 
 ## Takes over a server's [method snapshot]. The server is trusted: it was
 ## chosen by the player, and its data only moves pictures.
 func apply(data: Array, names: Dictionary) -> void:
+	mode = data[5]
 	if data[0] != arena.name:
 		load_map(data[0])
 	phase = data[1]
@@ -166,6 +237,9 @@ func apply(data: Array, names: Dictionary) -> void:
 		fighter.dash_left = _DASH_SECONDS if person[5] else 0.0
 		fighter.stun_left = _STUN_SECONDS if person[6] else 0.0
 		fighter.dash_wait = person[7]
+		fighter.team = person[8]
+		fighter.lives = person[9]
+		fighter.out = person[10]
 	for id: int in fighters.keys():
 		if not here.has(id):
 			remove_fighter(id)
@@ -173,11 +247,14 @@ func apply(data: Array, names: Dictionary) -> void:
 		beacons[index].owner = data[4][index][0]
 		beacons[index].claimer = data[4][index][1]
 		beacons[index].progress = data[4][index][2]
+	team_scores.assign(data[6])
 
 
 ## Moves the pictures on between two snapshots.
 func glide(delta: float) -> void:
 	for fighter: Fighter in fighters.values():
+		if fighter.out:
+			continue
 		fighter.position = arena.push_out(
 			fighter.position + fighter.velocity * delta, PLAYER_RADIUS
 		)
@@ -196,7 +273,7 @@ func _step_phase(delta: float) -> void:
 			if fighters.size() < MIN_PLAYERS:
 				phase = Phase.WAITING
 				time_left = 0.0
-			elif time_left == 0.0:
+			elif time_left == 0.0 or (mode == Mode.KNOCKOUT and _standing() <= 1):
 				phase = Phase.RESULTS
 				time_left = RESULTS_SECONDS
 		Phase.RESULTS:
@@ -205,6 +282,7 @@ func _step_phase(delta: float) -> void:
 
 
 func _reset_round() -> void:
+	team_scores.assign([0.0, 0.0])
 	beacons.clear()
 	for place in arena.beacons:
 		var beacon := Beacon.new()
@@ -216,6 +294,8 @@ func _reset_round() -> void:
 		fighter.first_claim_ms = 0
 		fighter.swept = false
 		fighter.knocked = false
+		fighter.lives = KNOCKOUT_LIVES
+		fighter.out = false
 		_spawn(fighter)
 
 
@@ -227,7 +307,20 @@ func _spawn(fighter: Fighter) -> void:
 	fighter.stun_left = 0.0
 
 
+func _smaller_team() -> int:
+	var blue := fighters.values().filter(func(other: Fighter) -> bool: return other.team == 0)
+	return 0 if blue.size() * 2 <= fighters.size() else 1
+
+
+func _standing() -> int:
+	return fighters.values().filter(func(fighter: Fighter) -> bool: return not fighter.out).size()
+
+
 func _step_fighter(fighter: Fighter, delta: float) -> void:
+	if fighter.out:
+		fighter.velocity = Vector2.ZERO
+		fighter.wants_dash = false
+		return
 	fighter.dash_wait = maxf(fighter.dash_wait - delta, 0.0)
 	fighter.dash_left = maxf(fighter.dash_left - delta, 0.0)
 	fighter.stun_left = maxf(fighter.stun_left - delta, 0.0)
@@ -252,6 +345,8 @@ func _collide() -> void:
 		for second in range(first + 1, everyone.size()):
 			var a: Fighter = everyone[first]
 			var b: Fighter = everyone[second]
+			if a.out or b.out:
+				continue
 			var apart := b.position - a.position
 			var overlap := PLAYER_RADIUS * 2 - apart.length()
 			if overlap <= 0.0:
@@ -261,13 +356,20 @@ func _collide() -> void:
 			b.position = arena.push_out(b.position + way * overlap / 2, PLAYER_RADIUS)
 			var a_dashes := a.dash_left > 0.0
 			var b_dashes := b.dash_left > 0.0
-			if a_dashes:
+			# Team mates pass each other.
+			if a_dashes and not same_side(a, b):
 				_knock(b, way)
-			if b_dashes:
+			if b_dashes and not same_side(a, b):
 				_knock(a, -way)
 
 
 func _knock(fighter: Fighter, way: Vector2) -> void:
+	# One dash takes one life, however long the touch lasts.
+	if mode == Mode.KNOCKOUT and phase == Phase.PLAYING and fighter.stun_left == 0.0:
+		fighter.lives -= 1
+		if fighter.lives == 0:
+			fighter.out = true
+			_free_beacons_of(fighter.id)
 	fighter.velocity = way * _KNOCK_SPEED
 	fighter.stun_left = _STUN_SECONDS
 	fighter.dash_left = 0.0
@@ -275,28 +377,43 @@ func _knock(fighter: Fighter, way: Vector2) -> void:
 
 
 func _step_beacon(beacon: Beacon, delta: float) -> void:
-	var inside: Array[Fighter] = []
+	# Who stands in the circle, by side: a fighter, or in Team Rush a team.
+	var sides := {}
 	for fighter: Fighter in fighters.values():
-		if fighter.position.distance_to(beacon.position) <= Arena.BEACON_RADIUS:
-			inside.append(fighter)
-	if inside.size() == 1 and inside[0].id != beacon.owner:
-		if beacon.claimer != inside[0].id:
-			beacon.claimer = inside[0].id
+		if not fighter.out and fighter.position.distance_to(beacon.position) <= Arena.BEACON_RADIUS:
+			var side := _side(fighter)
+			if not sides.has(side) or fighter.id == beacon.claimer:
+				sides[side] = fighter
+	var owner: Fighter = fighters.get(beacon.owner)
+	var side_of_owner := _side(owner) if owner != null else _NO_SIDE
+	if sides.size() == 1 and sides.keys()[0] != side_of_owner:
+		var claimer: Fighter = sides.values()[0]
+		var before: Fighter = fighters.get(beacon.claimer)
+		# A team mate goes on with the claim; anyone else starts anew.
+		if before == null or not same_side(before, claimer):
 			beacon.progress = 0.0
+		beacon.claimer = claimer.id
 		beacon.progress += delta / CLAIM_SECONDS
 		if beacon.progress >= 1.0:
 			beacon.owner = beacon.claimer
 			beacon.claimer = 0
 			beacon.progress = 0.0
-			_count_claim(inside[0])
-	elif inside.size() <= 1:
-		# Nobody, or the owner, is there: a started claim fades. With two or
-		# more players it is contested and stands still.
+			_count_claim(claimer)
+			owner = claimer
+	elif sides.size() <= 1:
+		# Nobody, or the owner's side, is there: a started claim fades. With
+		# two or more sides it is contested and stands still.
 		beacon.progress = maxf(beacon.progress - delta / CLAIM_SECONDS, 0.0)
 		if beacon.progress == 0.0:
 			beacon.claimer = 0
-	if fighters.has(beacon.owner):
-		fighters[beacon.owner].score += delta
+	if owner != null:
+		owner.score += delta
+		if mode == Mode.TEAM_RUSH:
+			team_scores[owner.team] += delta
+
+
+func _side(fighter: Fighter) -> int:
+	return fighter.team if mode == Mode.TEAM_RUSH else fighter.id
 
 
 func _count_claim(fighter: Fighter) -> void:
@@ -304,5 +421,6 @@ func _count_claim(fighter: Fighter) -> void:
 		fighter.first_claim_ms = roundi((ROUND_SECONDS - time_left) * 1000.0)
 	fighter.claims += 1
 	fighter.swept = fighter.swept or beacons.all(
-		func(beacon: Beacon) -> bool: return beacon.owner == fighter.id
+		func(beacon: Beacon) -> bool:
+			return fighters.has(beacon.owner) and same_side(fighters[beacon.owner], fighter)
 	)

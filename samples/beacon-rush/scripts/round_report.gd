@@ -12,7 +12,7 @@ const PRACTICE := "warm-up"
 ## [method BeaconBox.report_player_progress] takes it.
 static func of(rules: Match, id: int) -> Dictionary:
 	var fighter := rules.fighters[id]
-	var won := rules.ranking()[0].id == id
+	var won := rules.has_won(id)
 	var report := {
 		"stats": [{"stat": "rounds", "value": 1}],
 		"scores": [{"leaderboard": "best-round", "score": int(fighter.score)}],

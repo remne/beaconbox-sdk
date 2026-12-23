@@ -15,6 +15,8 @@ signal round_ended(won: bool, score: int)
 signal roster_changed(players: int, open_to_friends: bool)
 ## The server let this player manage it, or no longer does (player).
 signal admin_changed(is_admin: bool)
+## A game of [member single_round] showed its results (host).
+signal match_over
 
 ## HOST: the server, in a player's game, and the player plays in it.
 enum Mode { PRACTICE, SERVER, PLAYER, HOST }
@@ -34,10 +36,14 @@ var open_to_friends := false
 var names: Dictionary = {}
 ## Whether this player may kick others and change the map.
 var is_admin := false
+## A lobby's match: one round, then everyone goes back to the lobby (host).
+var single_round := false
 
 var _bots: Array[Bot] = []
 ## Who plays, by peer (server).
 var _users: Dictionary[int, String] = {}
+## Teams chosen in a lobby, by user ID (host).
+var _teams: Dictionary = {}
 var _since_state := 0.0
 var _since_input := 0.0
 var _dash := false
@@ -45,27 +51,33 @@ var _map := ""
 var _phase := Match.Phase.WAITING
 
 
-func start_practice(player_name: String, bots: int) -> void:
+func start_practice(player_name: String, bots: int, game_mode := Match.Mode.RUSH) -> void:
 	mode = Mode.PRACTICE
-	_open(Arena.names().pick_random())
+	_open(Arena.names().pick_random(), game_mode)
 	rules.add_fighter(LOCAL_ID, player_name)
 	_add_bots(bots)
 
 
-func start_server(map_name: String, bots: int) -> void:
+func start_server(map_name: String, bots: int, game_mode := Match.Mode.RUSH) -> void:
 	mode = Mode.SERVER
-	_open(map_name)
+	_open(map_name, game_mode)
 	_add_bots(bots)
 	BeaconBoxSession.player_joined.connect(_on_player_joined)
 	BeaconBoxSession.player_left.connect(_on_player_left)
 
 
-## The player's own game is the server, for friends who join it.
-func start_host(player_name: String, bots: int) -> void:
+## The player's own game is the server, for friends who join it. A lobby
+## gives the map and the [param teams] by user ID; the host's own is
+## [param my_team].
+func start_host(
+	player_name: String, bots: int, game_mode := Match.Mode.RUSH, map_name := "",
+	teams := {}, my_team := -1
+) -> void:
 	mode = Mode.HOST
 	is_admin = true
-	_open(Arena.names().pick_random())
-	rules.add_fighter(LOCAL_ID, player_name)
+	_teams = teams
+	_open(map_name if map_name in Arena.names() else Arena.names().pick_random(), game_mode)
+	rules.add_fighter(LOCAL_ID, player_name, false, my_team)
 	_add_bots(bots)
 	BeaconBoxSession.player_joined.connect(_on_player_joined)
 	BeaconBoxSession.player_left.connect(_on_player_left)
@@ -94,8 +106,8 @@ func start_player() -> void:
 	_open(Arena.names()[0])
 
 
-func _open(map_name: String) -> void:
-	rules = Match.new(map_name)
+func _open(map_name: String, game_mode := Match.Mode.RUSH) -> void:
+	rules = Match.new(map_name, game_mode)
 	_map = rules.arena.name
 
 
@@ -143,7 +155,11 @@ func _physics_process(delta: float) -> void:
 
 func _notice_round_end() -> void:
 	var ended := _phase == Match.Phase.PLAYING and rules.phase == Match.Phase.RESULTS
+	var shown := _phase == Match.Phase.RESULTS and rules.phase != Match.Phase.RESULTS
 	_phase = rules.phase
+	if shown and single_round and mode == Mode.HOST:
+		# Not now: whoever listens may free this game.
+		match_over.emit.call_deferred()
 	# A player's game cannot vouch for rounds: only a server with a key
 	# reports them.
 	if ended and mode == Mode.SERVER:
@@ -152,7 +168,7 @@ func _notice_round_end() -> void:
 			if BeaconBoxSession.is_verified(peer_id):
 				BeaconBox.report_player_progress(_users[peer_id], RoundReport.of(rules, peer_id))
 	elif ended and rules.fighters.has(my_id):
-		round_ended.emit(rules.ranking()[0].id == my_id, int(rules.fighters[my_id].score))
+		round_ended.emit(rules.has_won(my_id), int(rules.fighters[my_id].score))
 
 
 func _pressed() -> Vector2:
@@ -184,7 +200,7 @@ func _on_player_joined(peer_id: int, user_id: String, gamer_tag: String) -> void
 	if rules.fighters.size() >= Match.MAX_PLAYERS and not _bots.is_empty():
 		rules.remove_fighter(-_bots.size())
 		_bots.pop_back()
-	rules.add_fighter(peer_id, gamer_tag)
+	rules.add_fighter(peer_id, gamer_tag, false, _teams.get(user_id, -1))
 	# Empty on a server without BeaconBox.
 	if not user_id.is_empty():
 		_users[peer_id] = user_id
