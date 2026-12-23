@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Makes all sounds of the game from numbers, into Sounds/. Runs with Python and NumPy, outside Unreal."""
 
 import os

@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Imports the models from Models/ into /Game/Models and gives them the game's materials.
 
 The models are made by the scripts in Tools/blender. A model that is already

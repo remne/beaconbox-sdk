@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Helpers to model with code in Blender. Sizes are in meters, X is forward and Z is up."""
 
 import math

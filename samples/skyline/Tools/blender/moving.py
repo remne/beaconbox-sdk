@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Models what moves: laser bars, boost pads, flying traffic and the airship."""
 
 import math

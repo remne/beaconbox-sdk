@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Imports the Sounds/*.wav that are not in /Game/Sounds yet. The files are made by Tools/sounds.py.
 
 To import a changed sound again, delete its .uasset while the editor is closed.

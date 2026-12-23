@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Models the runner: a small, friendly robot on one big wheel.
 
 Three parts, as the game moves each on its own. The wheel turns around its

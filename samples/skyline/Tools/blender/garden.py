@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Models a hanging garden: a floating tray with bushes, vines, a tree and flowers that glow."""
 
 import math

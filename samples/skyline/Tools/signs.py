@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Draws the pictures of the hologram signs: white is light. Runs with Python and Pillow, outside Unreal."""
 
 import os

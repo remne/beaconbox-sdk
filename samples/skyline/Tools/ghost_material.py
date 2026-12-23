@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Makes the material of ghosts, /Game/Materials/M_Ghost: a robot of light, brightest at its edges."""
 
 import unreal

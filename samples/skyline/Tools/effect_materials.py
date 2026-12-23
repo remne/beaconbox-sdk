@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Makes the materials of the particle effects in /Game/Effects."""
 
 import unreal

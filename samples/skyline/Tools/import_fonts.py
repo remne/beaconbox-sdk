@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Imports the fonts of the HUD from Fonts/ into /Game/UI."""
 
 import unreal

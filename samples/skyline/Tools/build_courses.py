@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Builds the courses from the models in /Game/Models.
 
 Run it in the editor: Tools > Execute Python Script. It replaces the levels in

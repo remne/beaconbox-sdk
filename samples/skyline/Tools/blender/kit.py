@@ -1,4 +1,4 @@
-# Copyright Remne Technologies AB.
+# Copyright BeaconBox.
 """Models the building pieces of the courses.
 
 Platforms are put together from pieces of 4 x 4 m: middles, edges with light
