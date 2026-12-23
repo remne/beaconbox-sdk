@@ -75,6 +75,14 @@ Follow `docs/unreal.md` for each. These rules are where integrations go wrong:
 - **LAN parties without the internet:** only if the developer wants it, set `bAllowUnverifiedLan = true` on the game mode (off by default). Players from the local network then join without a ticket while BeaconBox is offline. Check `IsVerified(Controller)` before anything that must be true, such as reporting a win (`docs/unreal.md`, *Hosting a game for friends*).
 - **Admins:** check `UBeaconBoxServer::Get()->IsAdmin(Controller)` in the server RPC before a kick or a map change, never a flag the client sends. Admins come from `-Admins=`.
 
+**Optional: lobbies.** Only when the game needs a group that gathers before a match (teams, a series of matches) and the user agrees; hosting and Join friend work without them (`README.md`, *Lobbies (optional)*; `docs/unreal.md`):
+
+- Put the lobby in a class of its own, as Skyline's `BeaconBox/Lobby`, and keep the simple path working without it. A game that uses Online Subsystem sessions can use `bUseLobbiesIfAvailable` instead (`docs/unreal.md`).
+- `OnJoinRequested` with a `LobbyId` means **Join** on a friend in a lobby: call `JoinLobby`, not `JoinServer`.
+- Draw the screen from `OnLobbyChanged` or `GetLobby` (the whole lobby); use the single events only for messages. Settings and values are text.
+- Only the owner changes settings, kicks and starts. On the owner's PC: open the level with `?listen`, then `HostLobbyMatch(port, query port, ...)` once the server is ready; everyone else gets `OnLobbyMatchStarted` (not the owner). On a dedicated server: `StartLobbyMatch(Connect, ServerId, ...)`, which reaches everyone. Members join the match's address with `JoinServer`.
+- After the match the owner calls `EndLobbyMatch`; everyone gets `OnLobbyMatchEnded` and goes back to the lobby. Handle `OnLobbyLeft` (`Left`, `Kicked`, `Idle`, `Gone`).
+
 Keep BeaconBox calls in a few small classes (as Skyline does in `Source/Skyline/BeaconBox`), not spread over the game. Features that only players have can be game instance subsystems that a dedicated server leaves out, like Skyline's `PlayerFeature`.
 
 ## 6. Test

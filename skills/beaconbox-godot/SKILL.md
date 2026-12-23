@@ -82,6 +82,14 @@ Follow `docs/godot.md` for each. These rules are where integrations go wrong:
 - **LAN parties without the internet:** only if the developer wants it, set `BeaconBoxSession.allow_unverified_lan = true` (off by default). Players from the local network then join without a ticket while BeaconBox is offline. Check `BeaconBoxSession.is_verified(peer_id)` before anything that must be true, such as reporting a win (`docs/godot.md`, *Games on the same network*).
 - **Admins:** check `BeaconBoxSession.is_admin(peer_id)` on the server before a kick or a map change that a client asks for, never a flag the client sends. Admins come from `--admins=` after `--`.
 
+**Optional: lobbies.** Only when the game needs a group that gathers before a match (teams, a mode vote, several matches in a row) and the user agrees; hosting and Join friend work without them (`README.md`, *Lobbies (optional)*; `docs/godot.md`):
+
+- Put the lobby in a script of its own, as Beacon Rush's `lobby_screen.gd`, and keep the simple path working without it.
+- Connect `lobby_join_requested` to `join_lobby` next to `join_requested`: Join on a friend in a lobby comes this way.
+- Draw the screen from `lobby_changed` (the whole lobby); use the single signals only for messages and sounds. Settings and values are text: write `"yes"` and `"1"`, never assume other types come back.
+- Only the owner changes settings, kicks and starts. On the owner's PC: `BeaconBoxSession.host_lobby_match(...)`, which sends everyone else `lobby_match_started` (not the owner). On a dedicated server: `start_lobby_match(connect, server_id, ...)`, which reaches everyone. Members connect in `lobby_match_started` with `BeaconBoxSession.join`.
+- After the match the owner calls `end_lobby_match`; everyone gets `lobby_match_ended` and goes back to the lobby screen. Handle `lobby_left` (reasons `left`, `kicked`, `idle`, `gone`) by showing the menu.
+
 Keep BeaconBox calls in a few small scripts (as Beacon Rush does), not spread over the game.
 
 ## 6. Test
