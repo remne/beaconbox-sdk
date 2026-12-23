@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #include "BeaconBoxJson.h"
 
@@ -97,6 +97,23 @@ namespace
 		{
 			Writer.WriteValue(Name, Value);
 		}
+	}
+
+	void WriteValues(FWriter& Writer, const TCHAR* Name, const TMap<FString, FString>& Values)
+	{
+		Writer.WriteObjectStart(Name);
+		for (const TPair<FString, FString>& Value : Values)
+		{
+			Writer.WriteValue(Value.Key, Value.Value);
+		}
+		Writer.WriteObjectEnd();
+	}
+
+	EBeaconBoxLobbyPrivacy Privacy(const FString& Name)
+	{
+		if (Name == TEXT("public")) return EBeaconBoxLobbyPrivacy::Public;
+		if (Name == TEXT("invited")) return EBeaconBoxLobbyPrivacy::Invited;
+		return EBeaconBoxLobbyPrivacy::Friends;
 	}
 
 	const TCHAR* SortName(EBeaconBoxServerSort Sort)
@@ -306,5 +323,141 @@ FString BeaconBoxJson::Write(const FBeaconBoxServerInfo& Info, bool bNew)
 			Writer.WriteValue(TEXT("net_version"), Info.NetVersion);
 			WriteIfSet(Writer, TEXT("address"), Info.Address);
 		}
+	});
+}
+
+TMap<FString, FString> BeaconBoxJson::ReadValues(const FJsonObject& Json, const TCHAR* Name)
+{
+	TMap<FString, FString> Values;
+	const TSharedPtr<FJsonObject>* Object = nullptr;
+	if (Json.TryGetObjectField(Name, Object))
+	{
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& Field : (*Object)->Values)
+		{
+			FString Value;
+			if (Field.Value.IsValid() && Field.Value->TryGetString(Value))
+			{
+				Values.Add(Field.Key, Value);
+			}
+		}
+	}
+	return Values;
+}
+
+FBeaconBoxLobbyMember BeaconBoxJson::ReadLobbyMember(const FJsonObject& Json)
+{
+	return { Text(Json, TEXT("user_id")), Text(Json, TEXT("gamer_tag")), ReadValues(Json, TEXT("values")) };
+}
+
+FBeaconBoxLobby BeaconBoxJson::ReadLobby(const FJsonObject& Json)
+{
+	FBeaconBoxLobby Lobby;
+	Lobby.LobbyId = Text(Json, TEXT("lobby_id"));
+	Lobby.OwnerId = Text(Json, TEXT("owner_id"));
+	Lobby.Privacy = Privacy(Text(Json, TEXT("privacy")));
+	Lobby.MaxMembers = Number<int32>(Json, TEXT("max_members"));
+	Lobby.Settings = ReadValues(Json, TEXT("settings"));
+	Each(Json, TEXT("members"), [&Lobby](const FJsonObject& Item) { Lobby.Members.Add(ReadLobbyMember(Item)); });
+	Lobby.bInMatch = Flag(Json, TEXT("in_match"));
+	Lobby.bJoinableInMatch = Flag(Json, TEXT("joinable_in_match"));
+	return Lobby;
+}
+
+TArray<FBeaconBoxLobby> BeaconBoxJson::ReadLobbies(const FJsonObject& Json, int32& Total)
+{
+	TArray<FBeaconBoxLobby> Lobbies;
+	Each(Json, TEXT("lobbies"), [&Lobbies](const FJsonObject& Item) { Lobbies.Add(ReadLobby(Item)); });
+	Total = Number<int32>(Json, TEXT("total"));
+	return Lobbies;
+}
+
+EBeaconBoxLobbyLeftReason BeaconBoxJson::LeftReason(const FString& Name)
+{
+	if (Name == TEXT("kicked")) return EBeaconBoxLobbyLeftReason::Kicked;
+	if (Name == TEXT("idle")) return EBeaconBoxLobbyLeftReason::Idle;
+	if (Name == TEXT("gone")) return EBeaconBoxLobbyLeftReason::Gone;
+	return EBeaconBoxLobbyLeftReason::Left;
+}
+
+const TCHAR* BeaconBoxJson::PrivacyName(EBeaconBoxLobbyPrivacy Privacy)
+{
+	switch (Privacy)
+	{
+	case EBeaconBoxLobbyPrivacy::Public: return TEXT("public");
+	case EBeaconBoxLobbyPrivacy::Invited: return TEXT("invited");
+	default: return TEXT("friends");
+	}
+}
+
+FString BeaconBoxJson::Write(const FBeaconBoxLobbySearch& Search)
+{
+	return WriteObject([&Search](FWriter& Writer)
+	{
+		WriteValues(Writer, TEXT("settings"), Search.Settings);
+		Writer.WriteValue(TEXT("with_space"), Search.bWithSpace);
+		Writer.WriteValue(TEXT("page"), FMath::Max(0, Search.Page));
+	});
+}
+
+FString BeaconBoxJson::Write(const TMap<FString, FString>& Values)
+{
+	return WriteObject([&Values](FWriter& Writer)
+	{
+		for (const TPair<FString, FString>& Value : Values)
+		{
+			Writer.WriteValue(Value.Key, Value.Value);
+		}
+	});
+}
+
+FString BeaconBoxJson::WriteNewLobby(int32 MaxMembers, EBeaconBoxLobbyPrivacy Privacy, const TMap<FString, FString>& Settings)
+{
+	return WriteObject([&](FWriter& Writer)
+	{
+		Writer.WriteValue(TEXT("max_members"), FMath::Max(0, MaxMembers));
+		Writer.WriteValue(TEXT("privacy"), PrivacyName(Privacy));
+		WriteValues(Writer, TEXT("settings"), Settings);
+	});
+}
+
+FString BeaconBoxJson::WriteLobbySettings(const TMap<FString, FString>& Settings, TOptional<EBeaconBoxLobbyPrivacy> Privacy, int32 MaxMembers)
+{
+	return WriteObject([&](FWriter& Writer)
+	{
+		WriteValues(Writer, TEXT("settings"), Settings);
+		if (Privacy.IsSet())
+		{
+			Writer.WriteValue(TEXT("privacy"), PrivacyName(Privacy.GetValue()));
+		}
+		if (MaxMembers > 0)
+		{
+			Writer.WriteValue(TEXT("max_members"), MaxMembers);
+		}
+	});
+}
+
+FString BeaconBoxJson::WriteServerMatch(const FString& Connect, const FString& ServerId, bool bJoinableInMatch)
+{
+	return WriteObject([&](FWriter& Writer)
+	{
+		Writer.WriteObjectStart(TEXT("server"));
+		Writer.WriteValue(TEXT("kind"), TEXT("server"));
+		Writer.WriteValue(TEXT("connect"), Connect);
+		WriteIfSet(Writer, TEXT("server_id"), ServerId);
+		Writer.WriteObjectEnd();
+		Writer.WriteValue(TEXT("joinable_in_match"), bJoinableInMatch);
+	});
+}
+
+FString BeaconBoxJson::WriteHostMatch(int32 GamePort, int32 QueryPort, bool bJoinableInMatch)
+{
+	return WriteObject([&](FWriter& Writer)
+	{
+		Writer.WriteObjectStart(TEXT("server"));
+		Writer.WriteValue(TEXT("kind"), TEXT("host"));
+		Writer.WriteValue(TEXT("port"), FMath::Clamp(GamePort, 0, MAX_uint16));
+		Writer.WriteValue(TEXT("query_port"), FMath::Clamp(QueryPort, 0, MAX_uint16));
+		Writer.WriteObjectEnd();
+		Writer.WriteValue(TEXT("joinable_in_match"), bJoinableInMatch);
 	});
 }

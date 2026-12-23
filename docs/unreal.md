@@ -104,6 +104,35 @@ Without the game mode: `UBeaconBoxServer::StartListen`, or `HostGame` and `Verif
 
 `ListFriends` and `InviteFriend` are for a friends list in your own menu.
 
+## Lobbies (optional)
+
+Players gather in a lobby before a match (see [Lobbies](README.md#lobbies-optional)). Your game draws the lobby; the subsystem keeps it up to date.
+
+```cpp
+BeaconBox->CreateLobby(6, EBeaconBoxLobbyPrivacy::Friends, { { TEXT("races"), TEXT("3") }, { TEXT("track"), TEXT("Cloudbreak") } });
+BeaconBox->OnLobbyChanged.AddDynamic(this, &UMyLobby::Draw);  // the whole lobby, after every change
+BeaconBox->SetMemberValues({ { TEXT("ready"), TEXT("1") } });
+```
+
+- `OnLobbyEntered` and `OnLobbyChanged` give an `FBeaconBoxLobby`; `GetLobby` returns it at any time and `IsLobbyOwner` says whether the player owns it. `OnLobbyMemberJoined`, `OnLobbyMemberLeft`, `OnLobbySettingsChanged`, `OnLobbyMemberChanged` and `OnLobbyOwnerChanged` say what changed. `OnLobbyLeft` gives the reason.
+- A join request with a `LobbyId` (from **Join** on a friend in a lobby, or an accepted invite) goes to `JoinLobby` instead of `JoinServer`.
+- The owner calls `SetLobbySettings` and `KickMember`. `ListLobbies` finds public lobbies by their settings.
+- A lobby plays the `net_version` of its owner's build. `ListLobbies` shows only lobbies of the player's version, and `JoinLobby` on one of another version fails with a message to update the game. **Join** on a friend in a lobby updates the game first.
+
+**The match.** On a dedicated server, the owner calls `StartLobbyMatch(Connect, ServerId, bJoinableInMatch)`. To host it themselves, the owner opens the level with `?listen` and then calls `HostLobbyMatch(GamePort, QueryPort, bJoinableInMatch)`; `ABeaconBoxGameMode` checks the tickets as usual and leaves the way in to the lobby. Every member gets `OnLobbyMatchStarted`: hand it to `JoinServer`. The owner of a hosted match gets none: their game is the server. BeaconBox may refuse the match, for example when the game does not allow listen servers in Publishing Studio: then `HostLobbyMatch` answers with an error, nobody was sent to the owner, and the owner's game should leave the level and go back to the lobby. `EndLobbyMatch` brings everyone back to the lobby.
+
+**With the Online Subsystem**, a session with `bUseLobbiesIfAvailable` is a lobby:
+
+| Call | In the lobby |
+|---|---|
+| `CreateSession` | Creates it. The advertised settings become its settings. `bShouldAdvertise` makes it public; with presence only, it is for friends; otherwise for the invited |
+| `FindSessions` with `SEARCH_LOBBIES` | Finds public lobbies whose settings equal the query's |
+| `JoinSession`, `DestroySession` | Joins and leaves |
+| `UpdateSession` (owner) | Changes the settings; every member gets `OnSessionSettingsUpdated`, and `OnSessionParticipantJoined` and `Left` when members come and go |
+| `StartSession`, `EndSession` (owner) | Starts the match in the owner's game, which listens already, and ends it |
+
+Members still connect from `UBeaconBoxSubsystem::OnLobbyMatchStarted`. Name settings in capitals, as Unreal's own (`MAPNAME`): a packaged game may change the case of an `FName`.
+
 ## Cloud saves
 
 ```cpp

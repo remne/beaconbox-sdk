@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 using System.IO;
 using UnrealBuildTool;

@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #include "BeaconBoxServer.h"
 
@@ -199,8 +199,10 @@ bool UBeaconBoxServer::IsVerified(const AController* Controller) const
 void UBeaconBoxServer::ShowHosting()
 {
 	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
-	if (Kind != EBeaconBoxServerKind::Listen || BeaconBox == nullptr)
+	FBeaconBoxLobby Lobby;
+	if (Kind != EBeaconBoxServerKind::Listen || BeaconBox == nullptr || BeaconBox->GetLobby(Lobby))
 	{
+		// In a lobby, the lobby is the way in: HostLobbyMatch.
 		return;
 	}
 	const int32 Players = FMath::Max(1, Inside.Num());

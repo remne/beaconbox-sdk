@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #include "OnlineSessionBeaconBox.h"
 
@@ -54,6 +54,68 @@ namespace
 	const FOnlineSessionInfoBeaconBox* InfoIn(const FOnlineSession& Session)
 	{
 		return Session.SessionInfo.IsValid() && Session.SessionInfo->IsValid() ? static_cast<const FOnlineSessionInfoBeaconBox*>(Session.SessionInfo.Get()) : nullptr;
+	}
+
+	/** The settings that others see, as a lobby's texts. */
+	TMap<FString, FString> LobbySettingsOf(const FOnlineSessionSettings& Settings)
+	{
+		TMap<FString, FString> Texts;
+		for (const TPair<FName, FOnlineSessionSetting>& Setting : Settings.Settings)
+		{
+			if (Setting.Value.AdvertisementType >= EOnlineDataAdvertisementType::ViaOnlineService)
+			{
+				Texts.Add(Setting.Key.ToString(), Setting.Value.Data.ToString());
+			}
+		}
+		return Texts;
+	}
+
+	void SetLobbySettings(FOnlineSessionSettings& Settings, const TMap<FString, FString>& Texts)
+	{
+		for (const TPair<FString, FString>& Text : Texts)
+		{
+			Settings.Set(FName(*Text.Key), Text.Value, EOnlineDataAdvertisementType::ViaOnlineService);
+		}
+	}
+
+	EBeaconBoxLobbyPrivacy PrivacyOf(const FOnlineSessionSettings& Settings)
+	{
+		if (Settings.bShouldAdvertise && !Settings.bAllowJoinViaPresenceFriendsOnly)
+		{
+			return EBeaconBoxLobbyPrivacy::Public;
+		}
+		return Settings.bAllowJoinViaPresence || Settings.bAllowJoinViaPresenceFriendsOnly ? EBeaconBoxLobbyPrivacy::Friends : EBeaconBoxLobbyPrivacy::Invited;
+	}
+
+	/** Search settings that are not a lobby's settings. */
+	bool IsSearchOption(FName Name)
+	{
+		static const TSet<FName> Options{ SEARCH_LOBBIES, SEARCH_DEDICATED_ONLY, SEARCH_EMPTY_SERVERS_ONLY, SEARCH_NONEMPTY_SERVERS_ONLY,
+			SEARCH_SECURE_SERVERS_ONLY, SEARCH_MINSLOTSAVAILABLE, SEARCH_EXCLUDE_UNIQUEIDS, SEARCH_USER, SEARCH_KEYWORDS,
+			SEARCH_MATCHMAKING_QUEUE, SEARCH_SWITCH_SELECTION_METHOD, FName(TEXT("PRESENCESEARCH")) };
+		return Options.Contains(Name);
+	}
+
+	FOnlineSessionSearchResult ResultOf(const FBeaconBoxLobby& Lobby)
+	{
+		FOnlineSessionSearchResult Result;
+		Result.PingInMs = 0;
+		FOnlineSession& Session = Result.Session;
+		Session.OwningUserId = FUniqueNetIdBeaconBox::Create(Lobby.OwnerId);
+		const FBeaconBoxLobbyMember* Owner = Lobby.FindMember(Lobby.OwnerId);
+		Session.OwningUserName = Owner != nullptr ? Owner->GamerTag : FString();
+		const TSharedRef<FOnlineSessionInfoBeaconBox> Info = MakeShared<FOnlineSessionInfoBeaconBox>(FString(), Lobby.LobbyId);
+		Info->LobbyId = Lobby.LobbyId;
+		Session.SessionInfo = Info;
+		Session.NumOpenPublicConnections = FMath::Max(0, Lobby.MaxMembers - Lobby.Members.Num());
+		FOnlineSessionSettings& Settings = Session.SessionSettings;
+		Settings.NumPublicConnections = Lobby.MaxMembers;
+		Settings.bUseLobbiesIfAvailable = true;
+		Settings.bUsesPresence = true;
+		Settings.bShouldAdvertise = Lobby.Privacy == EBeaconBoxLobbyPrivacy::Public;
+		Settings.bAllowJoinInProgress = !Lobby.bInMatch || Lobby.bJoinableInMatch;
+		SetLobbySettings(Settings, Lobby.Settings);
+		return Result;
 	}
 }
 
@@ -139,11 +201,199 @@ FBeaconBoxServerInfo FOnlineSessionBeaconBox::InfoOf(const FOnlineSessionSetting
 	return Info;
 }
 
+bool FOnlineSessionBeaconBox::IsLobby(const FOnlineSession& Session)
+{
+	const FOnlineSessionInfoBeaconBox* Info = InfoIn(Session);
+	return Info != nullptr && !Info->LobbyId.IsEmpty();
+}
+
+FNamedOnlineSession* FOnlineSessionBeaconBox::LobbySession()
+{
+	const TSharedRef<FNamedOnlineSession>* Found = Sessions.FindByPredicate([](const TSharedRef<FNamedOnlineSession>& Session) { return IsLobby(*Session); });
+	return Found != nullptr ? &Found->Get() : nullptr;
+}
+
+bool FOnlineSessionBeaconBox::CreateLobby(FName SessionName, const FOnlineSessionSettings& Settings)
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	if (BeaconBox == nullptr || Find(SessionName) != nullptr || LobbySession() != nullptr)
+	{
+		UE_LOG_ONLINE_SESSION(Warning, TEXT("No lobby '%s': BeaconBox is missing, or there is a session already"), *SessionName.ToString());
+		TriggerOnCreateSessionCompleteDelegates(SessionName, false);
+		return false;
+	}
+	FNamedOnlineSession* Session = AddNamedSession(SessionName, Settings);
+	Session->SessionState = EOnlineSessionState::Creating;
+	Session->bHosting = true;
+	LobbySettingsSeen = LobbySettingsOf(Settings);
+	Session->LocalOwnerId = Identity->MyId();
+	const int32 MaxMembers = Settings.NumPublicConnections + Settings.NumPrivateConnections;
+	BeaconBox->CreateLobby(MaxMembers, PrivacyOf(Settings), LobbySettingsOf(Settings), FBeaconBoxLobbyRead::CreateSPLambda(this, [this, SessionName](const FBeaconBoxResult& Result, const FBeaconBoxLobby& Lobby)
+	{
+		FNamedOnlineSession* Created = GetNamedSession(SessionName);
+		if (Created == nullptr)
+		{
+			return;
+		}
+		if (!Result.IsOk())
+		{
+			UE_LOG_ONLINE_SESSION(Warning, TEXT("No lobby '%s': %s"), *SessionName.ToString(), *Result.Message);
+			RemoveNamedSession(SessionName);
+			TriggerOnCreateSessionCompleteDelegates(SessionName, false);
+			return;
+		}
+		const TSharedRef<FOnlineSessionInfoBeaconBox> Info = MakeShared<FOnlineSessionInfoBeaconBox>(FString(), Lobby.LobbyId);
+		Info->LobbyId = Lobby.LobbyId;
+		Created->SessionInfo = Info;
+		Created->SessionState = EOnlineSessionState::Pending;
+		Created->NumOpenPublicConnections = FMath::Max(0, Lobby.MaxMembers - Lobby.Members.Num());
+		TriggerOnCreateSessionCompleteDelegates(SessionName, true);
+	}));
+	return true;
+}
+
+bool FOnlineSessionBeaconBox::FindLobbies(const TSharedRef<FOnlineSessionSearch>& SearchSettings)
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	if (BeaconBox == nullptr || Search.IsValid())
+	{
+		return false;
+	}
+	FBeaconBoxLobbySearch Query;
+	for (const TPair<FName, FOnlineSessionSearchParam>& Param : SearchSettings->QuerySettings.SearchParams)
+	{
+		if (!IsSearchOption(Param.Key) && Param.Value.ComparisonOp == EOnlineComparisonOp::Equals)
+		{
+			Query.Settings.Add(Param.Key.ToString(), Param.Value.Data.ToString());
+		}
+	}
+	int32 FreePlaces = 0;
+	Query.bWithSpace = SearchSettings->QuerySettings.Get(SEARCH_MINSLOTSAVAILABLE, FreePlaces) && FreePlaces > 0;
+	Search = SearchSettings;
+	SearchSettings->SearchResults.Reset();
+	SearchSettings->SearchState = EOnlineAsyncTaskState::InProgress;
+	const int32 Most = SearchSettings->MaxSearchResults > 0 ? SearchSettings->MaxSearchResults : MAX_int32;
+	BeaconBox->ListLobbies(Query, FBeaconBoxLobbiesRead::CreateSPLambda(this, [this, SearchSettings, Most](const FBeaconBoxResult& Result, const TArray<FBeaconBoxLobby>& Lobbies, int32)
+	{
+		if (Search != SearchSettings)
+		{
+			return;
+		}
+		Search.Reset();
+		for (const FBeaconBoxLobby& Lobby : Lobbies)
+		{
+			if (SearchSettings->SearchResults.Num() < Most)
+			{
+				SearchSettings->SearchResults.Add(ResultOf(Lobby));
+			}
+		}
+		SearchSettings->SearchState = Result.IsOk() ? EOnlineAsyncTaskState::Done : EOnlineAsyncTaskState::Failed;
+		TriggerOnFindSessionsCompleteDelegates(Result.IsOk());
+	}));
+	return true;
+}
+
+bool FOnlineSessionBeaconBox::JoinLobby(FName SessionName, const FOnlineSessionSearchResult& DesiredSession)
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	const FOnlineSessionInfoBeaconBox* Info = InfoIn(DesiredSession.Session);
+	if (Find(SessionName) != nullptr || LobbySession() != nullptr || Info == nullptr || BeaconBox == nullptr)
+	{
+		TriggerOnJoinSessionCompleteDelegates(SessionName, Find(SessionName) != nullptr || LobbySession() != nullptr ? EOnJoinSessionCompleteResult::AlreadyInSession : EOnJoinSessionCompleteResult::SessionDoesNotExist);
+		return false;
+	}
+	FNamedOnlineSession* Session = AddNamedSession(SessionName, DesiredSession.Session);
+	Session->SessionState = EOnlineSessionState::Creating;
+	Session->HostingPlayerNum = INDEX_NONE;
+	Session->LocalOwnerId = Identity->MyId();
+	const TSharedRef<FOnlineSessionInfoBeaconBox> Mine = MakeShared<FOnlineSessionInfoBeaconBox>(*Info);
+	Session->SessionInfo = Mine;
+	LobbySettingsSeen = LobbySettingsOf(DesiredSession.Session.SessionSettings);
+	BeaconBox->JoinLobby(Info->LobbyId, FBeaconBoxLobbyRead::CreateSPLambda(this, [this, SessionName, Mine](const FBeaconBoxResult& Result, const FBeaconBoxLobby&)
+	{
+		FNamedOnlineSession* Joined = GetNamedSession(SessionName);
+		if (Joined == nullptr || Joined->SessionInfo != Mine)
+		{
+			return;
+		}
+		if (!Result.IsOk())
+		{
+			UE_LOG_ONLINE_SESSION(Warning, TEXT("Not in the lobby: %s"), *Result.Message);
+			RemoveNamedSession(SessionName);
+			const bool bFull = Result.Message.Contains(TEXT("full"));
+			TriggerOnJoinSessionCompleteDelegates(SessionName, bFull ? EOnJoinSessionCompleteResult::SessionIsFull : EOnJoinSessionCompleteResult::UnknownError);
+			return;
+		}
+		Joined->SessionState = EOnlineSessionState::Pending;
+		TriggerOnJoinSessionCompleteDelegates(SessionName, EOnJoinSessionCompleteResult::Success);
+	}));
+	return true;
+}
+
+void FOnlineSessionBeaconBox::ListenToLobby()
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	if (BeaconBox != nullptr && !bLobbyListened)
+	{
+		bLobbyListened = true;
+		BeaconBox->OnLobbyUpdated.AddSP(this, &FOnlineSessionBeaconBox::SyncLobby);
+	}
+}
+
+void FOnlineSessionBeaconBox::SyncLobby()
+{
+	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	FNamedOnlineSession* Session = LobbySession();
+	if (BeaconBox == nullptr || Session == nullptr || Session->SessionState == EOnlineSessionState::Creating)
+	{
+		return;
+	}
+	const FName SessionName = Session->SessionName;
+	FBeaconBoxLobby Lobby;
+	if (!BeaconBox->GetLobby(Lobby) || Lobby.LobbyId != InfoIn(*Session)->LobbyId)
+	{
+		// Kicked, idle, or the game left it in another way.
+		RemoveNamedSession(SessionName);
+		TriggerOnDestroySessionCompleteDelegates(SessionName, true);
+		return;
+	}
+	if (!LobbySettingsSeen.OrderIndependentCompareEqual(Lobby.Settings))
+	{
+		LobbySettingsSeen = Lobby.Settings;
+		SetLobbySettings(Session->SessionSettings, Lobby.Settings);
+		TriggerOnSessionSettingsUpdatedDelegates(SessionName, Session->SessionSettings);
+	}
+	TArray<FUniqueNetIdRef> Gone = Session->RegisteredPlayers;
+	for (const FBeaconBoxLobbyMember& Member : Lobby.Members)
+	{
+		const FUniqueNetIdRef Id = FUniqueNetIdBeaconBox::Create(Member.UserId);
+		if (Gone.RemoveAll([&Id](const FUniqueNetIdRef& Other) { return *Other == *Id; }) == 0)
+		{
+			Session->RegisteredPlayers.Add(Id);
+			TriggerOnSessionParticipantJoinedDelegates(SessionName, *Id);
+		}
+	}
+	for (const FUniqueNetIdRef& Id : Gone)
+	{
+		Session->RegisteredPlayers.RemoveAll([&Id](const FUniqueNetIdRef& Other) { return *Other == *Id; });
+		TriggerOnSessionParticipantLeftDelegates(SessionName, *Id, EOnSessionParticipantLeftReason::Left);
+	}
+	Session->bHosting = Lobby.OwnerId == BeaconBox->GetUserId();
+	Session->OwningUserId = FUniqueNetIdBeaconBox::Create(Lobby.OwnerId);
+	Session->SessionSettings.NumPublicConnections = Lobby.MaxMembers;
+	Session->NumOpenPublicConnections = FMath::Max(0, Lobby.MaxMembers - Lobby.Members.Num());
+	Session->SessionState = Lobby.bInMatch ? EOnlineSessionState::InProgress : EOnlineSessionState::Pending;
+}
+
 bool FOnlineSessionBeaconBox::CreateSession(int32 HostingPlayerNum, FName SessionName, const FOnlineSessionSettings& NewSessionSettings)
 {
 	if (NewSessionSettings.bIsLANMatch)
 	{
 		return CreateLan(HostingPlayerNum, SessionName, NewSessionSettings);
+	}
+	if (NewSessionSettings.bUseLobbiesIfAvailable && !Subsystem.IsDedicated())
+	{
+		return CreateLobby(SessionName, NewSessionSettings);
 	}
 	UBeaconBoxServer* Server = UBeaconBoxServer::Get();
 	FBeaconBoxResult Result{ EBeaconBoxError::Unsupported, TEXT("the BeaconBox server part is missing") };
@@ -191,6 +441,25 @@ bool FOnlineSessionBeaconBox::StartSession(FName SessionName)
 		return Lan()->StartSession(SessionName);
 	}
 	FNamedOnlineSession* Session = GetNamedSession(SessionName);
+	if (Session != nullptr && IsLobby(*Session) && Session->bHosting && Session->SessionState == EOnlineSessionState::Pending)
+	{
+		// The owner's game, a listen server, hosts the match.
+		UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+		const int32 Port = GetPortFromNetDriver(Subsystem.GetInstanceName());
+		const int32 QueryPort = Server != nullptr && Server->IsRunning() ? Server->GetQueryPort() : Port + 1;
+		Session->SessionState = EOnlineSessionState::Starting;
+		UBeaconBoxSubsystem::Get()->HostLobbyMatch(Port, QueryPort, Session->SessionSettings.bAllowJoinInProgress, FBeaconBoxLobbyRead::CreateSPLambda(this, [this, SessionName](const FBeaconBoxResult& Result, const FBeaconBoxLobby&)
+		{
+			FNamedOnlineSession* Started = GetNamedSession(SessionName);
+			if (Started != nullptr)
+			{
+				Started->SessionState = Result.IsOk() ? EOnlineSessionState::InProgress : EOnlineSessionState::Pending;
+			}
+			UE_CLOG_ONLINE_SESSION(!Result.IsOk(), Warning, TEXT("The lobby's match did not start: %s"), *Result.Message);
+			TriggerOnStartSessionCompleteDelegates(SessionName, Result.IsOk());
+		}));
+		return true;
+	}
 	const bool bStarted = Session != nullptr && (Session->SessionState == EOnlineSessionState::Pending || Session->SessionState == EOnlineSessionState::Ended);
 	if (bStarted)
 	{
@@ -217,7 +486,15 @@ bool FOnlineSessionBeaconBox::UpdateSession(FName SessionName, FOnlineSessionSet
 	if (bUpdated)
 	{
 		Session->SessionSettings = UpdatedSessionSettings;
-		if (Session->bHosting && bShouldRefreshOnlineData)
+		if (IsLobby(*Session))
+		{
+			if (Session->bHosting)
+			{
+				UBeaconBoxSubsystem::Get()->SetLobbySettings(LobbySettingsOf(UpdatedSessionSettings), PrivacyOf(UpdatedSessionSettings),
+					UpdatedSessionSettings.NumPublicConnections + UpdatedSessionSettings.NumPrivateConnections);
+			}
+		}
+		else if (Session->bHosting && bShouldRefreshOnlineData)
 		{
 			bUpdated = UBeaconBoxServer::Get()->Update(InfoOf(UpdatedSessionSettings)).IsOk();
 		}
@@ -234,7 +511,16 @@ bool FOnlineSessionBeaconBox::EndSession(FName SessionName)
 	}
 	FNamedOnlineSession* Session = GetNamedSession(SessionName);
 	const bool bEnded = Session != nullptr && Session->SessionState == EOnlineSessionState::InProgress;
-	if (bEnded)
+	if (bEnded && IsLobby(*Session))
+	{
+		// Back in the lobby, ready for the next match.
+		Session->SessionState = EOnlineSessionState::Pending;
+		if (Session->bHosting)
+		{
+			UBeaconBoxSubsystem::Get()->EndLobbyMatch();
+		}
+	}
+	else if (bEnded)
 	{
 		Session->SessionState = EOnlineSessionState::Ended;
 		UBeaconBoxServer* Server = UBeaconBoxServer::Get();
@@ -255,7 +541,12 @@ bool FOnlineSessionBeaconBox::DestroySession(FName SessionName, const FOnDestroy
 	}
 	const FNamedOnlineSession* Session = Find(SessionName);
 	const bool bFound = Session != nullptr;
-	if (bFound)
+	if (bFound && IsLobby(*Session))
+	{
+		UBeaconBoxSubsystem::Get()->LeaveLobby();
+		RemoveNamedSession(SessionName);
+	}
+	else if (bFound)
 	{
 		UBeaconBoxServer* Server = UBeaconBoxServer::Get();
 		if (Session->bHosting && Server != nullptr)
@@ -301,6 +592,11 @@ bool FOnlineSessionBeaconBox::FindSessions(int32 SearchingPlayerNum, const TShar
 	if (SearchSettings->bIsLanQuery)
 	{
 		return FindLan(SearchingPlayerNum, SearchSettings);
+	}
+	bool bLobbies = false;
+	if (SearchSettings->QuerySettings.Get(SEARCH_LOBBIES, bLobbies) && bLobbies)
+	{
+		return FindLobbies(SearchSettings);
 	}
 	UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
 	if (BeaconBox == nullptr || Search.IsValid())
@@ -431,7 +727,11 @@ bool FOnlineSessionBeaconBox::Join(FName SessionName, const FOnlineSessionSearch
 
 bool FOnlineSessionBeaconBox::JoinSession(int32 LocalUserNum, FName SessionName, const FOnlineSessionSearchResult& DesiredSession)
 {
-	return IsLanResult(DesiredSession) ? JoinLan(LocalUserNum, SessionName, DesiredSession) : Join(SessionName, DesiredSession);
+	if (IsLanResult(DesiredSession))
+	{
+		return JoinLan(LocalUserNum, SessionName, DesiredSession);
+	}
+	return IsLobby(DesiredSession.Session) ? JoinLobby(SessionName, DesiredSession) : Join(SessionName, DesiredSession);
 }
 
 bool FOnlineSessionBeaconBox::JoinSession(const FUniqueNetId&, FName SessionName, const FOnlineSessionSearchResult& DesiredSession)
@@ -601,6 +901,17 @@ void FOnlineSessionBeaconBox::DeliverInvite()
 		return;
 	}
 	FOnlineSessionSearchResult Result;
+	if (!Request.LobbyId.IsEmpty())
+	{
+		// A friend's lobby: JoinSession joins it.
+		const TSharedRef<FOnlineSessionInfoBeaconBox> Info = MakeShared<FOnlineSessionInfoBeaconBox>(FString(), Request.LobbyId);
+		Info->LobbyId = Request.LobbyId;
+		Result.Session.OwningUserId = FUniqueNetIdBeaconBox::Create(Request.LobbyId);
+		Result.Session.SessionInfo = Info;
+		Result.Session.SessionSettings.bUseLobbiesIfAvailable = true;
+		TriggerOnSessionUserInviteAcceptedDelegates(true, 0, Identity->MyId(), Result);
+		return;
+	}
 	Result.Session.OwningUserId = FUniqueNetIdBeaconBox::Create(Request.ServerId.IsEmpty() ? Request.Connect : Request.ServerId);
 	Result.Session.SessionInfo = MakeShared<FOnlineSessionInfoBeaconBox>(Request.Connect, Request.ServerId);
 	Result.Session.SessionSettings.bIsDedicated = true;

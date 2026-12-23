@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #pragma once
 
@@ -76,7 +76,8 @@ public:
 	 * This player's game is the server, and friends join it through the
 	 * Join button (HostGame). Needs BeaconBox, and the game's setting
 	 * "Players can host in the game". The host is an admin. Called before
-	 * BeaconBox has answered the game, it starts once it has.
+	 * BeaconBox has answered the game, it starts once it has. In a lobby,
+	 * friends find it through the lobby instead: HostLobbyMatch.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "BeaconBox|Server")
 	FBeaconBoxResult StartListen(const FBeaconBoxServerInfo& NewInfo);

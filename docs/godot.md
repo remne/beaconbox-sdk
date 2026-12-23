@@ -68,6 +68,33 @@ Godot has no LAN discovery, and the SDK adds none: like any Godot game, broadcas
 
 Without the internet, nobody gets a ticket. To play anyway, set `BeaconBoxSession.allow_unverified_lan = true` in the games on both sides (see [A LAN party without the internet](README.md#servers-run-by-players)). A player's `join` then connects without a ticket when their BeaconBox is offline. The server lets them in if they come from the local network or from the same PC, and `BeaconBoxSession.is_verified(peer_id)` is false for them. They are never admins, and `report_player_progress` refuses them. Without the session, call `BeaconBox.allow_unverified_lan(true)` on the server, and `BeaconBox.player_joined_unverified(user_id, gamer_tag, ip)` for a player without a ticket. It returns an empty text when they may come in, and the reason otherwise.
 
+## Lobbies (optional)
+
+Players gather in a lobby before a match (see [Lobbies](README.md#lobbies-optional)). Your game draws the lobby; the node keeps it up to date.
+
+```gdscript
+BeaconBox.create_lobby(8, "friends", {"mode": "Team Rush", "map": "Harbor"})
+BeaconBox.lobby_changed.connect(func(lobby): draw_lobby(lobby))  # after every change
+BeaconBox.set_member_values({"team": "red", "ready": "1"})
+BeaconBox.lobby_join_requested.connect(func(lobby_id): BeaconBox.join_lobby(lobby_id))
+```
+
+- `lobby_entered` and `lobby_changed` give the whole lobby: `lobby_id`, `owner_id`, `privacy`, `max_members`, `settings`, `members` (each with `user_id`, `gamer_tag`, `values`) and `in_match`. `get_lobby()` returns it at any time, or an empty dictionary.
+- `lobby_member_joined`, `lobby_member_left`, `lobby_settings_changed`, `lobby_member_values_changed` and `lobby_owner_changed` say what changed. `lobby_left` says why the player is out: `left`, `kicked`, `idle` or `gone`.
+- The owner calls `set_lobby_settings(settings, privacy, max_members)` (an empty privacy and 0 keep those), and `kick_member(user_id)`.
+- `list_lobbies({"mode": "Rush"}, true, 0)` finds public lobbies with these settings and a free place; `lobbies_listed` answers. `join_lobby(lobby_id)` joins one, `leave_lobby()` leaves.
+- A lobby plays the `net_version` of its owner's build. The list shows only lobbies of the player's version, and joining one of another version fails with a message to update the game. **Join** on a friend in a lobby updates the game first.
+- Settings and values are text: numbers and booleans you pass become text.
+
+**The match.** On a dedicated server, the owner calls `start_lobby_match("203.0.113.7:7777", server_id, false)`. To host it in their own game, the owner calls `BeaconBoxSession.host_lobby_match(7777, 7)`, which hosts as in *Hosting a game for friends*. Every member then gets `lobby_match_started`; hand it to the session:
+
+```gdscript
+BeaconBox.lobby_match_started.connect(func(connect, server_id): BeaconBoxSession.join(connect, server_id))
+BeaconBox.lobby_match_ended.connect(func(): show_lobby())
+```
+
+The owner of a hosted match gets no `lobby_match_started`: their game is the server. BeaconBox may refuse the match, for example when the game does not allow listen servers in Publishing Studio. Then hosting stops, nobody is sent to the owner, and `BeaconBoxSession.lobby_match_failed` says why; take the owner back to the lobby. A refused `start_lobby_match` ends in `request_failed`. After the match, the owner calls `end_lobby_match()`, and everyone is back in the lobby.
+
 ## Cloud saves
 
 ```gdscript

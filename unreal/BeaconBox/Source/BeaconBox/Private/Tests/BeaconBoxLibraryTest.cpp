@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #include "BeaconBoxModule.h"
 #include "Misc/AutomationTest.h"

@@ -17,6 +17,10 @@ signal left
 signal player_joined(peer_id: int, user_id: String, gamer_tag: String)
 ## On the server: a player is gone.
 signal player_left(peer_id: int, user_id: String)
+## BeaconBox did not start the match of [method host_lobby_match], for
+## example because the game allows no listen servers: hosting has stopped,
+## and nobody was sent here. [param message] is for the player.
+signal lobby_match_failed(message: String)
 
 ## A ticket check may need BeaconBox's newest keys first.
 const AUTH_TIMEOUT_SECONDS := 15.0
@@ -60,6 +64,7 @@ var _tickets: Dictionary[int, String] = {}
 ## The players whose ticket BeaconBox checks online, by peer ID.
 var _pending: Dictionary[int, Dictionary] = {}
 var _ticket_request := 0
+var _lobby_match_request := 0
 var _greeting := {}
 var _target := ""
 var _refusal := ""
@@ -69,6 +74,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	BeaconBox.ticket_ready.connect(_on_ticket_ready)
 	BeaconBox.request_failed.connect(_on_request_failed)
+	BeaconBox.lobby_ready.connect(_on_lobby_ready)
 	BeaconBox.player_verified.connect(_on_player_verified)
 	BeaconBox.player_rejected.connect(_on_player_rejected)
 	BeaconBox.player_refused.connect(_on_player_refused)
@@ -151,6 +157,22 @@ func host_for_friends(port: int, max_players: int, password := "", details := {}
 	return ""
 
 
+## The owner of a lobby hosts its match, as with [method host_for_friends],
+## and every member gets [signal BeaconBox.lobby_match_started] with the
+## address to [method join]. The lobby is the way in, so friends find the
+## game through it. Returns what is wrong, or an empty text. When BeaconBox
+## refuses the match afterwards, [signal lobby_match_failed] follows.
+func host_lobby_match(port: int, max_players: int, password := "", details := {}, joinable_in_match := false) -> String:
+	if BeaconBox.get_lobby().is_empty():
+		return "the player is in no lobby"
+	var problem := host_for_friends(port, max_players, password, details)
+	if problem.is_empty():
+		_lobby_match_request = BeaconBox.host_lobby_match(
+			port, BeaconBox.server_query_port(), joinable_in_match
+		)
+	return problem
+
+
 ## A match runs that nobody can join now, or it ended: friends see Join
 ## greyed out with "Match in progress". For a game hosted with
 ## [method host_for_friends]; on other servers each player's game calls
@@ -209,6 +231,7 @@ func leave() -> void:
 	_online_checks.clear()
 	_tickets.clear()
 	_pending.clear()
+	_lobby_match_request = 0
 	_hosting = false
 	_for_friends = false
 	_in_match = false
@@ -280,6 +303,10 @@ func _on_request_failed(request: int, code: int, message: String) -> void:
 			_connect_to_target()
 		else:
 			_fail(message)
+	elif request == _lobby_match_request and request != 0:
+		_lobby_match_request = 0
+		leave()
+		lobby_match_failed.emit(message)
 	elif _online_checks.has(request):
 		var peer_id: int = _online_checks[request]
 		_online_checks.erase(request)
@@ -289,6 +316,11 @@ func _on_request_failed(request: int, code: int, message: String) -> void:
 			_refuse(peer_id, "Your BeaconBox ticket was not accepted: %s." % message)
 		if not player.is_empty():
 			_report_left(player.user_id)
+
+
+func _on_lobby_ready(request: int, _lobby: Dictionary) -> void:
+	if request == _lobby_match_request:
+		_lobby_match_request = 0
 
 
 func _on_peer_authenticating(peer_id: int) -> void:
@@ -448,7 +480,8 @@ func _forget(peer_id: int) -> void:
 
 ## Tells the host's friends how many play, for a listen server.
 func _show_hosting() -> void:
-	if not _for_friends:
+	# In a lobby, the lobby is the way in.
+	if not _for_friends or not BeaconBox.get_lobby().is_empty():
 		return
 	var playing := players.size() + 1
 	BeaconBox.host_game(_port, BeaconBox.server_query_port(), playing,

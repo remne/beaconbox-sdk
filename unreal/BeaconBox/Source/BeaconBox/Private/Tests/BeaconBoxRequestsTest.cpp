@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 // Every request of UBeaconBoxSubsystem, answered by the library's mock mode:
 // the tests run with BEACONBOX_SDK_MOCK=1 and a folder in BEACONBOX_CLOUD_DIR.
@@ -89,6 +89,82 @@ bool FBeaconBoxPlayerRequestsTest::RunTest(const FString&)
 	const FBeaconBoxResult Bad = Ask([&](FBeaconBoxDone Done) { BeaconBox->InviteFriend(TEXT("not an ID"), Done); });
 	TestEqual(TEXT("A failed call answers, too"), Bad.Error, EBeaconBoxError::InvalidValue);
 	TestFalse(TEXT("It says why"), Bad.Message.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLobbyRequestsTest, "BeaconBox.Requests.Lobbies", Flags)
+
+bool FBeaconBoxLobbyRequestsTest::RunTest(const FString&)
+{
+	UBeaconBoxSubsystem* BeaconBox = Mocked(*this);
+	if (BeaconBox == nullptr)
+	{
+		return false;
+	}
+	FBeaconBoxLobby Lobby;
+	TestFalse(TEXT("In no lobby yet"), BeaconBox->GetLobby(Lobby));
+
+	bool bDone = false;
+	BeaconBox->CreateLobby(4, EBeaconBoxLobbyPrivacy::Public, { { TEXT("teamSize"), TEXT("2") } },
+		FBeaconBoxLobbyRead::CreateLambda([&](const FBeaconBoxResult& Result, const FBeaconBoxLobby& Created)
+	{
+		TestTrue(TEXT("Created"), Result.IsOk());
+		TestEqual(TEXT("Places"), Created.MaxMembers, 4);
+		TestEqual(TEXT("The game's own key"), Created.Settings.FindRef(TEXT("teamSize")), FString(TEXT("2")));
+		bDone = true;
+	}));
+	TestTrue(TEXT("The lobby arrives"), WaitFor(bDone));
+	// The events follow the answer.
+	FTSTicker::GetCoreTicker().Tick(0.01f);
+	TestTrue(TEXT("Entered"), BeaconBox->GetLobby(Lobby) && Lobby.Privacy == EBeaconBoxLobbyPrivacy::Public);
+	TestTrue(TEXT("The creator owns it"), BeaconBox->IsLobbyOwner());
+
+	bDone = false;
+	BeaconBox->SetMemberValues({ { TEXT("team"), TEXT("red") } }, FBeaconBoxLobbyRead::CreateLambda([&](const FBeaconBoxResult& Result, const FBeaconBoxLobby& Changed)
+	{
+		const FBeaconBoxLobbyMember* Me = Changed.FindMember(BeaconBox->GetUserId());
+		TestTrue(TEXT("Values"), Result.IsOk() && Me != nullptr && Me->Values.FindRef(TEXT("team")) == TEXT("red"));
+		bDone = true;
+	}));
+	TestTrue(TEXT("The values arrive"), WaitFor(bDone));
+
+	bDone = false;
+	BeaconBox->HostLobbyMatch(7777, 7778, false, FBeaconBoxLobbyRead::CreateLambda([&](const FBeaconBoxResult& Result, const FBeaconBoxLobby& Started)
+	{
+		TestTrue(TEXT("A hosted match starts"), Result.IsOk() && Started.bInMatch);
+		bDone = true;
+	}));
+	TestTrue(TEXT("The match arrives"), WaitFor(bDone));
+	TestTrue(TEXT("And ends"), Ask([&](FBeaconBoxDone Done)
+	{
+		BeaconBox->EndLobbyMatch(FBeaconBoxLobbyRead::CreateLambda([Done](const FBeaconBoxResult& Result, const FBeaconBoxLobby&) { Done.ExecuteIfBound(Result); }));
+	}).IsOk());
+
+	bDone = false;
+	FBeaconBoxLobbySearch Search;
+	Search.Settings.Add(TEXT("mode"), TEXT("Rush"));
+	FString Found;
+	BeaconBox->ListLobbies(Search, FBeaconBoxLobbiesRead::CreateLambda([&](const FBeaconBoxResult& Result, const TArray<FBeaconBoxLobby>& Lobbies, int32 Total)
+	{
+		TestTrue(TEXT("Found by settings"), Result.IsOk() && Total == 1 && Lobbies.Num() == 1);
+		Found = Lobbies.Num() == 1 ? Lobbies[0].LobbyId : FString();
+		bDone = true;
+	}));
+	TestTrue(TEXT("The lobbies arrive"), WaitFor(bDone));
+
+	bDone = false;
+	BeaconBox->JoinLobby(Found, FBeaconBoxLobbyRead::CreateLambda([&](const FBeaconBoxResult& Result, const FBeaconBoxLobby& Joined)
+	{
+		TestTrue(TEXT("Joined a friend's lobby"), Result.IsOk() && Joined.Members.Num() == 2);
+		bDone = true;
+	}));
+	TestTrue(TEXT("The join arrives"), WaitFor(bDone));
+	FTSTicker::GetCoreTicker().Tick(0.01f);
+	TestFalse(TEXT("Someone else owns it"), BeaconBox->IsLobbyOwner());
+
+	TestTrue(TEXT("Left"), Ask([&](FBeaconBoxDone Done) { BeaconBox->LeaveLobby(Done); }).IsOk());
+	FTSTicker::GetCoreTicker().Tick(0.01f);
+	TestFalse(TEXT("In no lobby again"), BeaconBox->GetLobby(Lobby));
 	return true;
 }
 

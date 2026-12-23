@@ -88,6 +88,20 @@ None of these can write anything written by servers only: only your own servers 
 
 **Admins.** A server lists who may manage it by BeaconBox user ID: `-Admins=id1,id2` in Unreal, `--admins=id1,id2` in Godot, or the environment variable `BEACONBOX_SERVER_ADMINS`. A player who hosts is one. `is_admin` is true for a listed player once their ticket was good. What admins may do, such as kicking or changing the map, is up to your game. Players copy their user ID from their profile in BeaconBox.
 
+## Lobbies (optional)
+
+A lobby is a group that gathers in the running game before a match: a team-up for a shooter, the grid of a race series. Your game draws the lobby screen; BeaconBox keeps who is in it and its data, and tells every member when something changes. No game traffic goes through a lobby. A game without lobbies needs none of this: joining a server and joining a friend work without them.
+
+- **Create or join.** A player creates a lobby with its number of places, who may join, and its first settings. They join one from a list of public lobbies, by pressing **Join** on a friend who is in one, or by accepting an invite to it. Being in a lobby makes the player joinable: friends see **Join**, and the game gets a *join requested* event with the lobby instead of an address. A player is in one lobby at a time; creating or joining another leaves the first.
+- **Who may join:** *friends* (the owner's friends and whoever is invited), *invited* (only those the members invite), or *public* (anyone, also through the list).
+- **Settings and values.** The owner's *settings* describe the match, such as the mode and the map. Each member has their own *values*, such as a team or *ready*. Both are text keys and text values that only your game understands. By default a lobby has at most 64 places, 32 keys of 32 characters each, and values of 256 characters.
+- **Events.** Every member hears that someone joined or left, that settings or values changed, that the owner changed, and, after each change, the whole lobby as it is now. Use the whole lobby to draw the screen, and the single events for sounds and messages.
+- **The owner** changes the settings, removes members and starts the match. When the owner leaves, the member who joined next owns the lobby.
+- **The match.** The owner starts it on a dedicated server, with its address, or on their own game, which hosts it as a listen server (see *Servers run by players*). Every member gets *match started* with the address to connect to; a host's address is checked the same way as for **Join**, first on the local network. When the match ends, the owner ends it in the lobby too and everyone is back, ready for the next one.
+- **Leaving.** A player leaves by a call, when they join another lobby, when the owner removes them, when their game ends, or when they go offline. A lobby where nothing happens for two hours closes.
+
+Test it with `BEACONBOX_SDK_MOCK=1`: the made-up friend Ada has a public lobby with the setting `mode` = `Rush`, which the list finds and the game can join.
+
 ## Cloud saves
 
 BeaconBox downloads a player's saves before the game starts and uploads them after it ends. There are two ways, and a game may use both.

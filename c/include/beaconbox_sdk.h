@@ -37,11 +37,39 @@ enum BbEventKind
   // A request was answered. The JSON depends on the request.
   BB_EVENT_KIND_COMPLETED = 3,
   // The player chose a server in the client while the game runs. JSON:
-  // `connect`, `server_id`.
+  // `connect`, `server_id`; or `lobby_id`, and an empty `connect`, to
+  // join a friend's lobby with `bb_join_lobby`.
   BB_EVENT_KIND_JOIN_REQUESTED = 4,
   // A friend could not reach the game this player hosts: its ports are
   // likely closed. JSON: `{}`.
   BB_EVENT_KIND_HOST_UNREACHABLE = 5,
+  // The player is in a lobby now: they created or joined it. JSON: the
+  // lobby (`lobby_id`, `owner_id`, `privacy`, `max_members`, `settings`,
+  // `members`, `in_match`, `revision`, ...).
+  BB_EVENT_KIND_LOBBY_ENTERED = 6,
+  // Someone joined the lobby. JSON: the member (`user_id`, `gamer_tag`,
+  // `values`).
+  BB_EVENT_KIND_LOBBY_MEMBER_JOINED = 7,
+  // Someone left the lobby or was kicked. JSON: `user_id`.
+  BB_EVENT_KIND_LOBBY_MEMBER_LEFT = 8,
+  // The owner changed the settings. JSON: `settings`, all of them.
+  BB_EVENT_KIND_LOBBY_SETTINGS_CHANGED = 9,
+  // A member changed their values. JSON: `user_id`, `values`.
+  BB_EVENT_KIND_LOBBY_MEMBER_VALUES_CHANGED = 10,
+  // Another member owns the lobby. JSON: `owner_id`.
+  BB_EVENT_KIND_LOBBY_OWNER_CHANGED = 11,
+  // The owner started the match: connect there now. JSON: `lobby_id`,
+  // `connect`, and `server_id` for a registered server. The owner of a
+  // match their own game hosts gets none.
+  BB_EVENT_KIND_LOBBY_MATCH_STARTED = 12,
+  // The match ended; the members are still in the lobby. JSON: `{}`.
+  BB_EVENT_KIND_LOBBY_MATCH_ENDED = 13,
+  // After the lobby events above: the whole lobby as it is now. JSON: as
+  // for `BB_EVENT_KIND_LOBBY_ENTERED`.
+  BB_EVENT_KIND_LOBBY_CHANGED = 14,
+  // The player is no longer in the lobby. JSON: `lobby_id`, `reason`
+  // (`left`, `kicked`, `idle` or `gone`).
+  BB_EVENT_KIND_LOBBY_LEFT = 15,
   // The server is in the list. JSON: `server_id`, `address`.
   BB_EVENT_KIND_SERVER_REGISTERED = 101,
   // BeaconBox is out of reach; the SDK keeps trying.
@@ -271,6 +299,75 @@ uint32_t bb_list_friends(void);
 // # Safety
 // `user_id` is a C string.
 uint32_t bb_invite_friend(const char *user_id);
+
+// Creates a lobby and enters it, leaving any other. `request_json` holds
+// `max_members` (2 or more), `privacy` (`friends`, `invited` or `public`)
+// and the first `settings`, or is `NULL` for a lobby of friends. Completes
+// with the lobby; `BB_EVENT_KIND_LOBBY_ENTERED` follows.
+//
+// # Safety
+// `request_json` is a C string or `NULL`.
+uint32_t bb_create_lobby(const char *request_json);
+
+// Joins a lobby, leaving any other: one from `bb_list_lobbies`, or the
+// `lobby_id` of `BB_EVENT_KIND_JOIN_REQUESTED`. Completes with the lobby;
+// `BB_EVENT_KIND_LOBBY_ENTERED` follows.
+//
+// # Safety
+// `lobby_id` is a C string.
+uint32_t bb_join_lobby(const char *lobby_id);
+
+// Leaves the lobby. `BB_EVENT_KIND_LOBBY_LEFT` follows.
+uint32_t bb_leave_lobby(void);
+
+// The owner replaces every setting of the lobby. `settings_json` holds
+// `settings`, and may change `privacy` and `max_members`. Completes with
+// the lobby.
+//
+// # Safety
+// `settings_json` is a C string.
+uint32_t bb_set_lobby_settings(const char *settings_json);
+
+// Replaces the player's own values in the lobby, such as a team or
+// *ready*. `values_json` is an object of texts. Completes with the lobby.
+//
+// # Safety
+// `values_json` is a C string.
+uint32_t bb_set_member_values(const char *values_json);
+
+// The owner removes a member from the lobby.
+//
+// # Safety
+// `user_id` is a C string.
+uint32_t bb_kick_member(const char *user_id);
+
+// The game's public lobbies, newest first. `search_json` holds the
+// `settings` a lobby must have, `with_space` and `page`, or is `NULL` for
+// the first page of all of them. Completes with `lobbies`, `total`,
+// `per_page`.
+//
+// # Safety
+// `search_json` is a C string or `NULL`.
+uint32_t bb_list_lobbies(const char *search_json);
+
+// The owner starts the match. `match_json` holds `server`: `{"kind":
+// "server", "connect": "address:port", "server_id": ...}` for a dedicated
+// server, or `{"kind": "host", "port": ..., "query_port": ...}` when the
+// owner's game hosts it; and `joinable_in_match`. Every member gets
+// `BB_EVENT_KIND_LOBBY_MATCH_STARTED`. Completes with the lobby.
+//
+// # Safety
+// `match_json` is a C string.
+uint32_t bb_start_lobby_match(const char *match_json);
+
+// The owner ends the match; the members stay in the lobby. Completes with
+// the lobby.
+uint32_t bb_end_lobby_match(void);
+
+// The lobby the player is in, as JSON like `BB_EVENT_KIND_LOBBY_CHANGED`,
+// or `NULL` when they are in none. The text is good until the next call on
+// this thread.
+const char *bb_get_lobby(void);
 
 // Unlocks an achievement. Completes like `bb_report_progress`.
 //

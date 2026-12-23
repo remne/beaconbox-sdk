@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #pragma once
 
@@ -252,6 +252,13 @@ struct BEACONBOX_API FBeaconBoxJoinRequest
 	/** May be empty. */
 	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
 	FString ServerId;
+
+	/**
+	 * Set instead of Connect when the player joins a friend's lobby or
+	 * accepted an invitation to one: hand it to JoinLobby.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	FString LobbyId;
 };
 
 /** What a player did, by the names from the Publishing Studio. */
@@ -493,4 +500,109 @@ struct BEACONBOX_API FBeaconBoxPlayer
 
 	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
 	FString GamerTag;
+};
+
+/** Who may join a lobby. */
+UENUM(BlueprintType)
+enum class EBeaconBoxLobbyPrivacy : uint8
+{
+	/** The owner's friends, and those they invite. */
+	Friends,
+	/** Only those the members invite. */
+	Invited,
+	/** Anyone, also through ListLobbies. */
+	Public,
+};
+
+/** Why the player is no longer in a lobby. */
+UENUM(BlueprintType)
+enum class EBeaconBoxLobbyLeftReason : uint8
+{
+	/** They left, or joined another lobby. */
+	Left,
+	/** The owner removed them. */
+	Kicked,
+	/** Nothing happened in the lobby for too long. */
+	Idle,
+	/** They went offline, or their game ended. */
+	Gone,
+};
+
+/** A player in a lobby. */
+USTRUCT(BlueprintType)
+struct BEACONBOX_API FBeaconBoxLobbyMember
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	FString UserId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	FString GamerTag;
+
+	/** The member's own values, such as a team or ready. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	TMap<FString, FString> Values;
+};
+
+/** Players who gather before a match, and the settings of that match. */
+USTRUCT(BlueprintType)
+struct BEACONBOX_API FBeaconBoxLobby
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	FString LobbyId;
+
+	/** The member who changes the settings and starts the match. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	FString OwnerId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	EBeaconBoxLobbyPrivacy Privacy = EBeaconBoxLobbyPrivacy::Friends;
+
+	/** The owner included. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	int32 MaxMembers = 0;
+
+	/** The game's own, such as mode and map. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	TMap<FString, FString> Settings;
+
+	/** In the order they joined; the owner first. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	TArray<FBeaconBoxLobbyMember> Members;
+
+	/** A match is running. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	bool bInMatch = false;
+
+	/** Players may still join while it runs. */
+	UPROPERTY(BlueprintReadOnly, Category = "BeaconBox")
+	bool bJoinableInMatch = false;
+
+	/** Null when UserId is not a member. */
+	const FBeaconBoxLobbyMember* FindMember(const FString& UserId) const
+	{
+		return Members.FindByPredicate([&UserId](const FBeaconBoxLobbyMember& Member) { return Member.UserId == UserId; });
+	}
+};
+
+/** Which public lobbies ListLobbies finds. */
+USTRUCT(BlueprintType)
+struct BEACONBOX_API FBeaconBoxLobbySearch
+{
+	GENERATED_BODY()
+
+	/** Settings a lobby must have, with these values. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeaconBox")
+	TMap<FString, FString> Settings;
+
+	/** Only lobbies with a free place. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeaconBox")
+	bool bWithSpace = true;
+
+	/** From 0. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeaconBox")
+	int32 Page = 0;
 };

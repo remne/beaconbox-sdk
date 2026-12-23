@@ -1,11 +1,11 @@
 {
 	"FileVersion": 3,
 	"Version": 3,
-	"VersionName": "0.3.0",
+	"VersionName": "0.4.0",
 	"FriendlyName": "BeaconBox",
 	"Description": "Friends, servers, achievements, leaderboards and cloud saves from BeaconBox.",
 	"Category": "Online Platform",
-	"CreatedBy": "Remne Technologies AB",
+	"CreatedBy": "BeaconBox",
 	"CreatedByURL": "https://beaconbox.remne.tech",
 	"EngineVersion": "5.9.0",
 	"EnabledByDefault": false,

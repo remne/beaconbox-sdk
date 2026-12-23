@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #include "BeaconBoxSubsystem.h"
 
@@ -52,6 +52,7 @@ void UBeaconBoxSubsystem::Deinitialize()
 {
 	FBeaconBoxEvents::Get().SetClient(nullptr);
 	Waiting.Reset();
+	CurrentLobby.Reset();
 	if (bStarted)
 	{
 		bStarted = false;
@@ -122,7 +123,8 @@ void UBeaconBoxSubsystem::OnAnswer(const FBeaconBoxAnswer& Answer)
 	}
 	case BB_EVENT_KIND_JOIN_REQUESTED:
 	{
-		const FBeaconBoxJoinRequest Join{ BeaconBoxJson::Text(*Answer.Json, TEXT("connect")), BeaconBoxJson::Text(*Answer.Json, TEXT("server_id")) };
+		const FBeaconBoxJoinRequest Join{ BeaconBoxJson::Text(*Answer.Json, TEXT("connect")), BeaconBoxJson::Text(*Answer.Json, TEXT("server_id")),
+			BeaconBoxJson::Text(*Answer.Json, TEXT("lobby_id")) };
 		if (OnJoinRequested.IsBound())
 		{
 			OnJoinRequested.Broadcast(Join);
@@ -144,11 +146,151 @@ void UBeaconBoxSubsystem::OnAnswer(const FBeaconBoxAnswer& Answer)
 		break;
 	case BB_EVENT_KIND_DISCONNECTED:
 		bDisconnected = true;
+		CurrentLobby.Reset();
 		OnDisconnected.Broadcast();
+		break;
+	default:
+		if (Answer.Kind >= BB_EVENT_KIND_LOBBY_ENTERED && Answer.Kind <= BB_EVENT_KIND_LOBBY_LEFT)
+		{
+			OnLobbyEvent(Answer);
+		}
+		break;
+	}
+}
+
+void UBeaconBoxSubsystem::OnLobbyEvent(const FBeaconBoxAnswer& Answer)
+{
+	const FJsonObject& Json = *Answer.Json;
+	switch (Answer.Kind)
+	{
+	case BB_EVENT_KIND_LOBBY_ENTERED:
+		CurrentLobby = BeaconBoxJson::ReadLobby(Json);
+		OnLobbyEntered.Broadcast(CurrentLobby.GetValue());
+		OnLobbyUpdated.Broadcast();
+		break;
+	case BB_EVENT_KIND_LOBBY_CHANGED:
+		CurrentLobby = BeaconBoxJson::ReadLobby(Json);
+		OnLobbyChanged.Broadcast(CurrentLobby.GetValue());
+		OnLobbyUpdated.Broadcast();
+		break;
+	case BB_EVENT_KIND_LOBBY_SETTINGS_CHANGED:
+		if (CurrentLobby.IsSet())
+		{
+			CurrentLobby->Settings = BeaconBoxJson::ReadValues(Json, TEXT("settings"));
+			OnLobbySettingsChanged.Broadcast(CurrentLobby.GetValue());
+		}
+		break;
+	case BB_EVENT_KIND_LOBBY_MEMBER_JOINED:
+		OnLobbyMemberJoined.Broadcast(BeaconBoxJson::ReadLobbyMember(Json));
+		break;
+	case BB_EVENT_KIND_LOBBY_MEMBER_VALUES_CHANGED:
+	{
+		FBeaconBoxLobbyMember Member{ BeaconBoxJson::Text(Json, TEXT("user_id")) };
+		const FBeaconBoxLobbyMember* Known = CurrentLobby.IsSet() ? CurrentLobby->FindMember(Member.UserId) : nullptr;
+		Member.GamerTag = Known != nullptr ? Known->GamerTag : FString();
+		Member.Values = BeaconBoxJson::ReadValues(Json, TEXT("values"));
+		OnLobbyMemberChanged.Broadcast(Member);
+		break;
+	}
+	case BB_EVENT_KIND_LOBBY_MEMBER_LEFT:
+		OnLobbyMemberLeft.Broadcast(BeaconBoxJson::Text(Json, TEXT("user_id")));
+		break;
+	case BB_EVENT_KIND_LOBBY_OWNER_CHANGED:
+		OnLobbyOwnerChanged.Broadcast(BeaconBoxJson::Text(Json, TEXT("owner_id")));
+		break;
+	case BB_EVENT_KIND_LOBBY_MATCH_STARTED:
+		OnLobbyMatchStarted.Broadcast({ BeaconBoxJson::Text(Json, TEXT("connect")), BeaconBoxJson::Text(Json, TEXT("server_id")),
+			BeaconBoxJson::Text(Json, TEXT("lobby_id")) });
+		break;
+	case BB_EVENT_KIND_LOBBY_MATCH_ENDED:
+		OnLobbyMatchEnded.Broadcast();
+		break;
+	case BB_EVENT_KIND_LOBBY_LEFT:
+		CurrentLobby.Reset();
+		OnLobbyLeft.Broadcast(BeaconBoxJson::Text(Json, TEXT("lobby_id")), BeaconBoxJson::LeftReason(BeaconBoxJson::Text(Json, TEXT("reason"))));
+		OnLobbyUpdated.Broadcast();
 		break;
 	default:
 		break;
 	}
+}
+
+bool UBeaconBoxSubsystem::GetLobby(FBeaconBoxLobby& Lobby) const
+{
+	if (!CurrentLobby.IsSet())
+	{
+		return false;
+	}
+	Lobby = CurrentLobby.GetValue();
+	return true;
+}
+
+bool UBeaconBoxSubsystem::IsLobbyOwner() const
+{
+	return CurrentLobby.IsSet() && !ConnectedUserId.IsEmpty() && CurrentLobby->OwnerId == ConnectedUserId;
+}
+
+void UBeaconBoxSubsystem::ExpectLobby(uint32 Request, const FBeaconBoxLobbyRead& Done)
+{
+	Expect(Request, [Done](const FBeaconBoxAnswer& Answer)
+	{
+		Done.ExecuteIfBound(Answer.Result(), BeaconBoxJson::ReadLobby(*Answer.Json));
+	});
+}
+
+void UBeaconBoxSubsystem::CreateLobby(int32 MaxMembers, EBeaconBoxLobbyPrivacy Privacy, const TMap<FString, FString>& Settings, FBeaconBoxLobbyRead Done)
+{
+	ExpectLobby(bStarted ? bb_create_lobby(TCHAR_TO_UTF8(*BeaconBoxJson::WriteNewLobby(MaxMembers, Privacy, Settings))) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::JoinLobby(const FString& LobbyId, FBeaconBoxLobbyRead Done)
+{
+	ExpectLobby(bStarted ? bb_join_lobby(TCHAR_TO_UTF8(*LobbyId)) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::LeaveLobby(FBeaconBoxDone Done)
+{
+	ExpectDone(bStarted ? bb_leave_lobby() : 0, Done);
+}
+
+void UBeaconBoxSubsystem::SetLobbySettings(const TMap<FString, FString>& Settings, TOptional<EBeaconBoxLobbyPrivacy> Privacy, int32 MaxMembers, FBeaconBoxLobbyRead Done)
+{
+	ExpectLobby(bStarted ? bb_set_lobby_settings(TCHAR_TO_UTF8(*BeaconBoxJson::WriteLobbySettings(Settings, Privacy, MaxMembers))) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::SetMemberValues(const TMap<FString, FString>& Values, FBeaconBoxLobbyRead Done)
+{
+	ExpectLobby(bStarted ? bb_set_member_values(TCHAR_TO_UTF8(*BeaconBoxJson::Write(Values))) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::KickMember(const FString& UserId, FBeaconBoxDone Done)
+{
+	ExpectDone(bStarted ? bb_kick_member(TCHAR_TO_UTF8(*UserId)) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::ListLobbies(const FBeaconBoxLobbySearch& Search, FBeaconBoxLobbiesRead Done)
+{
+	Expect(bStarted ? bb_list_lobbies(TCHAR_TO_UTF8(*BeaconBoxJson::Write(Search))) : 0, [Done](const FBeaconBoxAnswer& Answer)
+	{
+		int32 Total = 0;
+		const TArray<FBeaconBoxLobby> Lobbies = BeaconBoxJson::ReadLobbies(*Answer.Json, Total);
+		Done.ExecuteIfBound(Answer.Result(), Lobbies, Total);
+	});
+}
+
+void UBeaconBoxSubsystem::StartLobbyMatch(const FString& Connect, const FString& ServerId, bool bJoinableInMatch, FBeaconBoxLobbyRead Done)
+{
+	ExpectLobby(bStarted ? bb_start_lobby_match(TCHAR_TO_UTF8(*BeaconBoxJson::WriteServerMatch(Connect, ServerId, bJoinableInMatch))) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::HostLobbyMatch(int32 GamePort, int32 QueryPort, bool bJoinableInMatch, FBeaconBoxLobbyRead Done)
+{
+	ExpectLobby(bStarted ? bb_start_lobby_match(TCHAR_TO_UTF8(*BeaconBoxJson::WriteHostMatch(GamePort, QueryPort, bJoinableInMatch))) : 0, Done);
+}
+
+void UBeaconBoxSubsystem::EndLobbyMatch(FBeaconBoxLobbyRead Done)
+{
+	ExpectLobby(bStarted ? bb_end_lobby_match() : 0, Done);
 }
 
 bool UBeaconBoxSubsystem::TakeJoinRequest(FBeaconBoxJoinRequest& Request)

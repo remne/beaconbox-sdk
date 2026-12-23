@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #pragma once
 
@@ -20,10 +20,18 @@ DECLARE_DELEGATE_TwoParams(FBeaconBoxProgressRead, const FBeaconBoxResult&, cons
 DECLARE_DELEGATE_TwoParams(FBeaconBoxPlacesRead, const FBeaconBoxResult&, const FBeaconBoxPlaces&);
 DECLARE_DELEGATE_TwoParams(FBeaconBoxCloudRead, const FBeaconBoxResult&, const TArray<uint8>&);
 DECLARE_DELEGATE_TwoParams(FBeaconBoxCloudListed, const FBeaconBoxResult&, const TArray<FBeaconBoxCloudFile>&);
+DECLARE_DELEGATE_TwoParams(FBeaconBoxLobbyRead, const FBeaconBoxResult&, const FBeaconBoxLobby&);
+DECLARE_DELEGATE_ThreeParams(FBeaconBoxLobbiesRead, const FBeaconBoxResult&, const TArray<FBeaconBoxLobby>&, int32 /*Total*/);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBeaconBoxJoinRequested, const FBeaconBoxJoinRequest&, Request);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBeaconBoxDisconnected);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBeaconBoxHostUnreachable);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBeaconBoxLobbyEvent, const FBeaconBoxLobby&, Lobby);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBeaconBoxLobbyMemberEvent, const FBeaconBoxLobbyMember&, Member);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBeaconBoxLobbyUserEvent, const FString&, UserId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBeaconBoxLobbyMatchStarted, const FBeaconBoxJoinRequest&, Match);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBeaconBoxLobbyMatchEnded);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FBeaconBoxLobbyLeft, const FString&, LobbyId, EBeaconBoxLobbyLeftReason, Reason);
 
 /**
  * BeaconBox for the player's game: who plays, friends, servers, achievements,
@@ -119,7 +127,95 @@ public:
 	void CloudDelete(const FString& Path, FBeaconBoxDone Done = {});
 	void CloudList(FBeaconBoxCloudListed Done);
 
-	/** The player chose a server or friend in BeaconBox. Hand it to JoinServer. */
+	/**
+	 * Creates a lobby and enters it, leaving any other. Settings are the
+	 * game's own, such as mode and map. OnLobbyEntered follows.
+	 */
+	void CreateLobby(int32 MaxMembers, EBeaconBoxLobbyPrivacy Privacy, const TMap<FString, FString>& Settings, FBeaconBoxLobbyRead Done = {});
+	/** Joins a lobby, leaving any other: one from ListLobbies or a join request. */
+	void JoinLobby(const FString& LobbyId, FBeaconBoxLobbyRead Done = {});
+	/** OnLobbyLeft follows. */
+	void LeaveLobby(FBeaconBoxDone Done = {});
+	/**
+	 * The owner replaces every setting. Privacy unset and MaxMembers 0 leave
+	 * those as they are.
+	 */
+	void SetLobbySettings(const TMap<FString, FString>& Settings, TOptional<EBeaconBoxLobbyPrivacy> Privacy = {}, int32 MaxMembers = 0, FBeaconBoxLobbyRead Done = {});
+	/** Replaces the player's own values, such as a team or ready. */
+	void SetMemberValues(const TMap<FString, FString>& Values, FBeaconBoxLobbyRead Done = {});
+	/** The owner removes a member. */
+	void KickMember(const FString& UserId, FBeaconBoxDone Done = {});
+	/** The game's public lobbies, newest first. */
+	void ListLobbies(const FBeaconBoxLobbySearch& Search, FBeaconBoxLobbiesRead Done);
+	/**
+	 * The owner starts the match on a dedicated server at Connect; ServerId
+	 * is the registered server's, or empty. Every member gets
+	 * OnLobbyMatchStarted.
+	 */
+	void StartLobbyMatch(const FString& Connect, const FString& ServerId, bool bJoinableInMatch, FBeaconBoxLobbyRead Done = {});
+	/**
+	 * The owner starts the match on their own game, a listen server on
+	 * GamePort that answers pings on QueryPort. Every member gets
+	 * OnLobbyMatchStarted with the address to connect to.
+	 */
+	void HostLobbyMatch(int32 GamePort, int32 QueryPort, bool bJoinableInMatch, FBeaconBoxLobbyRead Done = {});
+	/** The owner ends the match; the members stay in the lobby. */
+	void EndLobbyMatch(FBeaconBoxLobbyRead Done = {});
+
+	/** The lobby the player is in; false when none. */
+	UFUNCTION(BlueprintPure, Category = "BeaconBox")
+	bool GetLobby(FBeaconBoxLobby& Lobby) const;
+
+	/** Whether the player owns the lobby they are in. */
+	UFUNCTION(BlueprintPure, Category = "BeaconBox")
+	bool IsLobbyOwner() const;
+
+	/** The player is in a lobby now: they created or joined it. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyEvent OnLobbyEntered;
+
+	/** After any change below: the whole lobby as it is now. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyEvent OnLobbyChanged;
+
+	/** The owner changed the settings. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyEvent OnLobbySettingsChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyMemberEvent OnLobbyMemberJoined;
+
+	/** A member changed their values. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyMemberEvent OnLobbyMemberChanged;
+
+	/** A member left or was kicked. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyUserEvent OnLobbyMemberLeft;
+
+	/** Another member owns the lobby. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyUserEvent OnLobbyOwnerChanged;
+
+	/** The owner started the match: hand it to JoinServer. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyMatchStarted OnLobbyMatchStarted;
+
+	/** The match ended; the members are still in the lobby. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyMatchEnded OnLobbyMatchEnded;
+
+	/** The player is no longer in the lobby. */
+	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
+	FBeaconBoxLobbyLeft OnLobbyLeft;
+
+	/** For C++: the lobby was entered, changed or left; GetLobby says how it is now. */
+	FSimpleMulticastDelegate OnLobbyUpdated;
+
+	/**
+	 * The player chose a server or friend in BeaconBox. Hand it to
+	 * JoinServer, or to JoinLobby when it has a LobbyId.
+	 */
 	UPROPERTY(BlueprintAssignable, Category = "BeaconBox")
 	FBeaconBoxJoinRequested OnJoinRequested;
 
@@ -152,6 +248,8 @@ private:
 	void ExpectDone(uint32 Request, const FBeaconBoxDone& Done);
 	void ExpectReport(uint32 Request, const FBeaconBoxReportDone& Done);
 	void OnAnswer(const FBeaconBoxAnswer& Answer);
+	void OnLobbyEvent(const FBeaconBoxAnswer& Answer);
+	void ExpectLobby(uint32 Request, const FBeaconBoxLobbyRead& Done);
 	/** JoinServer without a ticket, while BeaconBox is offline. */
 	void JoinOffline(TWeakObjectPtr<APlayerController> Weak, const FString& Connect, const FString& Password, const FBeaconBoxResult& Offline, FBeaconBoxDone Done);
 
@@ -161,6 +259,7 @@ private:
 	bool bDisconnected = false;
 	TMap<uint32, FAnswered> Waiting;
 	TOptional<FBeaconBoxJoinRequest> EarlyJoin;
+	TOptional<FBeaconBoxLobby> CurrentLobby;
 	FString ConnectedGameId;
 	FString ConnectedUserId;
 };

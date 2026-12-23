@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #pragma once
 
@@ -7,7 +7,7 @@
 #include "OnlineIdentityBeaconBox.h"
 #include "OnlineSessionSettings.h"
 
-/** A dedicated server in the list. */
+/** A dedicated server in the list, or a lobby. */
 class FOnlineSessionInfoBeaconBox : public FOnlineSessionInfo
 {
 public:
@@ -15,7 +15,7 @@ public:
 
 	virtual const uint8* GetBytes() const override { return nullptr; }
 	virtual int32 GetSize() const override { return 0; }
-	virtual bool IsValid() const override { return !Connect.IsEmpty(); }
+	virtual bool IsValid() const override { return !Connect.IsEmpty() || !LobbyId.IsEmpty(); }
 	virtual FString ToString() const override { return ServerId->ToString(); }
 	virtual FString ToDebugString() const override { return FString::Printf(TEXT("%s at %s"), *ServerId->ToString(), *Connect); }
 	virtual const FUniqueNetId& GetSessionId() const override { return *ServerId; }
@@ -25,6 +25,8 @@ public:
 	FUniqueNetIdRef ServerId;
 	/** Where to travel after JoinSession, with the ticket. */
 	FString TravelUrl;
+	/** Set for a lobby, whose match has no address before it starts. */
+	FString LobbyId;
 };
 
 /**
@@ -40,6 +42,21 @@ public:
  *   address. The server needs ABeaconBoxGameMode, which checks it.
  * - OnSessionUserInviteAccepted tells that the player chose a server or
  *   friend to join in BeaconBox.
+ *
+ * With bUseLobbiesIfAvailable, a session is a BeaconBox lobby: players gather
+ * before the match.
+ * - CreateSession creates the lobby; its advertised settings become the
+ *   lobby's settings, as text. bShouldAdvertise makes it public,
+ *   bAllowJoinViaPresenceFriendsOnly or no presence makes it friends or
+ *   invited only.
+ * - FindSessions with SEARCH_LOBBIES finds public lobbies whose settings
+ *   equal the query's; JoinSession joins one.
+ * - UpdateSession by the owner changes the settings; every member gets
+ *   OnSessionSettingsUpdated, and OnSessionParticipantJoined and Left.
+ * - StartSession by the owner, who listens already (UBeaconBoxServer::
+ *   StartListen), starts the match; EndSession ends it. The members get
+ *   UBeaconBoxSubsystem::OnLobbyMatchStarted: hand it to JoinServer.
+ * - DestroySession leaves the lobby.
  */
 class FOnlineSessionBeaconBox : public IOnlineSession, public TSharedFromThis<FOnlineSessionBeaconBox, ESPMode::ThreadSafe>
 {
@@ -93,8 +110,18 @@ public:
 	/** Hands a join chosen in BeaconBox to the game, once it listens. */
 	void DeliverInvite();
 
+	/** From then on, the lobby session stays as the lobby is. */
+	void ListenToLobby();
+
 private:
 	bool Join(FName SessionName, const FOnlineSessionSearchResult& DesiredSession);
+	bool CreateLobby(FName SessionName, const FOnlineSessionSettings& Settings);
+	bool FindLobbies(const TSharedRef<FOnlineSessionSearch>& SearchSettings);
+	bool JoinLobby(FName SessionName, const FOnlineSessionSearchResult& DesiredSession);
+	/** The session that is a lobby, if any. */
+	FNamedOnlineSession* LobbySession();
+	static bool IsLobby(const FOnlineSession& Session);
+	void SyncLobby();
 	/** What the server list shows, from a session's settings. */
 	FBeaconBoxServerInfo InfoOf(const FOnlineSessionSettings& Settings) const;
 	const FNamedOnlineSession* Find(FName SessionName) const;
@@ -123,4 +150,7 @@ private:
 	TSet<FName> LanSessions;
 	bool bLanSearch = false;
 	bool bLanRelayed = false;
+	bool bLobbyListened = false;
+	/** The lobby's settings when it last changed. */
+	TMap<FString, FString> LobbySettingsSeen;
 };

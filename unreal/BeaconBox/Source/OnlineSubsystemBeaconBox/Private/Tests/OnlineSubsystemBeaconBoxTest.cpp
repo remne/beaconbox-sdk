@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 // The Online Subsystem, answered by the library's mock mode: the tests run
 // with BEACONBOX_SDK_MOCK=1 and a folder in BEACONBOX_CLOUD_DIR.
@@ -185,6 +185,70 @@ bool FOnlineBeaconBoxSessionTest::RunTest(const FString&)
 	TestTrue(TEXT("Registered"), Sessions->IsPlayerInSession(TestSession, *Me));
 	TestTrue(TEXT("Unregister"), Sessions->UnregisterPlayer(TestSession, *Me));
 	TestFalse(TEXT("Unregistered"), Sessions->IsPlayerInSession(TestSession, *Me));
+	TestTrue(TEXT("Leave"), Sessions->DestroySession(TestSession));
+	TestEqual(TEXT("Left"), Sessions->GetSessionState(TestSession), EOnlineSessionState::NoSession);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOnlineBeaconBoxLobbyTest, "BeaconBox.Online.LobbySessions", Flags)
+
+bool FOnlineBeaconBoxLobbyTest::RunTest(const FString&)
+{
+	IOnlineSubsystem* Online = SignedIn(*this);
+	if (Online == nullptr)
+	{
+		return false;
+	}
+	const IOnlineSessionPtr Sessions = Online->GetSessionInterface();
+	FOnlineSessionSettings Lobby;
+	Lobby.NumPublicConnections = 4;
+	Lobby.bUseLobbiesIfAvailable = true;
+	Lobby.bUsesPresence = true;
+	Lobby.bShouldAdvertise = true;
+	Lobby.Set(SETTING_MAPNAME, FString(TEXT("Cloudbreak")), EOnlineDataAdvertisementType::ViaOnlineService);
+	TOptional<bool> Created;
+	FDelegateHandle Handle = Sessions->AddOnCreateSessionCompleteDelegate_Handle(FOnCreateSessionCompleteDelegate::CreateLambda(
+		[&](FName, bool bOk) { Created = bOk; }));
+	int32 Arrived = 0;
+	FDelegateHandle Joining = Sessions->AddOnSessionParticipantJoinedDelegate_Handle(FOnSessionParticipantJoinedDelegate::CreateLambda(
+		[&](FName, const FUniqueNetId&) { ++Arrived; }));
+	TestTrue(TEXT("A lobby is asked for"), Sessions->CreateSession(0, TestSession, Lobby));
+	TestTrue(TEXT("And created"), WaitFor([&] { return Created.IsSet(); }) && Created.GetValue());
+	Sessions->ClearOnCreateSessionCompleteDelegate_Handle(Handle);
+	TestTrue(TEXT("The owner is a participant"), WaitFor([&] { return Arrived == 1; }));
+	TestEqual(TEXT("Waiting for the match"), Sessions->GetSessionState(TestSession), EOnlineSessionState::Pending);
+	FString Address;
+	TestFalse(TEXT("No address before the match"), Sessions->GetResolvedConnectString(TestSession, Address));
+
+	FString Map;
+	FOnlineSessionSettings Changed = *Sessions->GetSessionSettings(TestSession);
+	Changed.Set(SETTING_MAPNAME, FString(TEXT("Harbor")), EOnlineDataAdvertisementType::ViaOnlineService);
+	bool bUpdated = false;
+	FDelegateHandle Updating = Sessions->AddOnSessionSettingsUpdatedDelegate_Handle(FOnSessionSettingsUpdatedDelegate::CreateLambda(
+		[&](FName, const FOnlineSessionSettings& Now) { bUpdated = Now.Get(SETTING_MAPNAME, Map); }));
+	TestTrue(TEXT("The owner changes the settings"), Sessions->UpdateSession(TestSession, Changed, true));
+	TestTrue(TEXT("Every member hears of it"), WaitFor([&] { return bUpdated; }) && Map == TEXT("Harbor"));
+	Sessions->ClearOnSessionSettingsUpdatedDelegate_Handle(Updating);
+	TestTrue(TEXT("Leaving destroys it"), Sessions->DestroySession(TestSession));
+
+	const TSharedRef<FOnlineSessionSearch> Search = MakeShared<FOnlineSessionSearch>();
+	Search->QuerySettings.Set(SEARCH_LOBBIES, true, EOnlineComparisonOp::Equals);
+	Search->QuerySettings.Set(FName(TEXT("mode")), FString(TEXT("Rush")), EOnlineComparisonOp::Equals);
+	TestTrue(TEXT("Search lobbies"), Sessions->FindSessions(0, Search));
+	TestTrue(TEXT("The search ends"), WaitFor([&] { return Search->SearchState == EOnlineAsyncTaskState::Done; }));
+	if (!TestEqual(TEXT("A friend's public lobby"), Search->SearchResults.Num(), 1))
+	{
+		return false;
+	}
+	TOptional<EOnJoinSessionCompleteResult::Type> Joined;
+	Handle = Sessions->AddOnJoinSessionCompleteDelegate_Handle(FOnJoinSessionCompleteDelegate::CreateLambda(
+		[&](FName, EOnJoinSessionCompleteResult::Type Result) { Joined = Result; }));
+	Arrived = 0;
+	TestTrue(TEXT("Join it"), Sessions->JoinSession(0, TestSession, Search->SearchResults[0]));
+	TestTrue(TEXT("Joined"), WaitFor([&] { return Joined.IsSet(); }) && Joined.GetValue() == EOnJoinSessionCompleteResult::Success);
+	Sessions->ClearOnJoinSessionCompleteDelegate_Handle(Handle);
+	TestTrue(TEXT("Both members are participants"), WaitFor([&] { return Arrived == 2; }));
+	Sessions->ClearOnSessionParticipantJoinedDelegate_Handle(Joining);
 	TestTrue(TEXT("Leave"), Sessions->DestroySession(TestSession));
 	TestEqual(TEXT("Left"), Sessions->GetSessionState(TestSession), EOnlineSessionState::NoSession);
 	return true;

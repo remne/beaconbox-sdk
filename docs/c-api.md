@@ -63,6 +63,18 @@ The answer has `queued` (BeaconBox gets it later), `unlocked`, `stats` and `refu
 
 All keys are optional: `region`, `mode`, `map`, `tags`, `tag_match` (`all`, `any`), `name`, `not_full`, `not_empty`, `no_password`, `net_version` (the installed build's when absent), `operator` (`official`, `community`), `sort` (`ping`, `players`, `name`), `friends_first`, `page` (from 0), `refresh`.
 
+### Lobbies
+
+Optional (see [Lobbies](README.md#lobbies-optional)). `bb_create_lobby`, `bb_join_lobby`, `bb_leave_lobby`, `bb_set_lobby_settings`, `bb_set_member_values`, `bb_kick_member`, `bb_list_lobbies`, `bb_start_lobby_match` and `bb_end_lobby_match` complete with the lobby as JSON (`bb_list_lobbies` with `lobbies` and `total`):
+
+```c
+bb_create_lobby("{\"max_members\":8,\"privacy\":\"friends\",\"settings\":{\"mode\":\"Rush\"}}");
+bb_set_member_values("{\"team\":\"red\"}");
+bb_start_lobby_match("{\"server\":{\"kind\":\"host\",\"port\":7777,\"query_port\":7778}}");
+```
+
+The events `BB_EVENT_KIND_LOBBY_ENTERED` and `BB_EVENT_KIND_LOBBY_CHANGED` carry the whole lobby; the others (`MEMBER_JOINED`, `MEMBER_LEFT`, `SETTINGS_CHANGED`, `MEMBER_VALUES_CHANGED`, `OWNER_CHANGED`, `MATCH_STARTED`, `MATCH_ENDED`, `LEFT`) say what changed. `bb_get_lobby` returns the current lobby, or `NULL`. A `BB_EVENT_KIND_JOIN_REQUESTED` with a `lobby_id` and no `connect` asks the game to join that lobby. The owner of a match their own game hosts gets no `MATCH_STARTED`. The keys of `settings` and `values` stay as you wrote them.
+
 ## In the dedicated server
 
 A server needs a key from **Publishing Studio › Multiplayer**. Give it to the server in the environment variable `BEACONBOX_SERVER_KEY`, never in a file you ship.

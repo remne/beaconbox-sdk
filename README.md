@@ -21,10 +21,10 @@ Your game keeps its own networking. BeaconBox carries no gameplay traffic.
 
 ## Get it
 
-Each version is a tag, such as `v0.3.0`. Download it from the tags page, or clone it:
+Each version is a tag, such as `v0.4.0`. Download it from the tags page, or clone it:
 
 ```
-git clone --branch v0.3.0 https://github.com/remne/beaconbox-sdk.git
+git clone --branch v0.4.0 https://github.com/remne/beaconbox-sdk.git
 ```
 
 Use a tagged version in your game: the `main` branch may hold changes to the sample that come after it.

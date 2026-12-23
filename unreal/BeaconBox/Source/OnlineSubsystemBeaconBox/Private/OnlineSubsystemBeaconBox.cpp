@@ -1,4 +1,4 @@
-// Copyright Remne Technologies AB.
+// Copyright BeaconBox.
 
 #include "OnlineSubsystemBeaconBox.h"
 
@@ -124,6 +124,7 @@ bool FOnlineSubsystemBeaconBox::Tick(float DeltaTime)
 	if (Sessions.IsValid())
 	{
 		Sessions->DeliverInvite();
+		Sessions->ListenToLobby();
 	}
 	return true;
 }
