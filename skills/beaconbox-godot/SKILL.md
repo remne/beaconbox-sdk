@@ -87,7 +87,7 @@ Follow `docs/godot.md` for each. These rules are where integrations go wrong:
 - Put the lobby in a script of its own, as Beacon Rush's `lobby_screen.gd`, and keep the simple path working without it.
 - Connect `lobby_join_requested` to `join_lobby` next to `join_requested`: Join on a friend in a lobby comes this way.
 - Draw the screen from `lobby_changed` (the whole lobby); use the single signals only for messages and sounds. Settings and values are text: write `"yes"` and `"1"`, never assume other types come back.
-- Only the owner changes settings, kicks and starts. On the owner's PC: `BeaconBoxSession.host_lobby_match(...)`, which sends everyone else `lobby_match_started` (not the owner). On a dedicated server: `start_lobby_match(connect, server_id, ...)`, which reaches everyone. Members connect in `lobby_match_started` with `BeaconBoxSession.join`.
+- Only the owner changes settings, kicks and starts. On the owner's PC: `BeaconBoxSession.host_lobby_match(...)`, which sends everyone else `lobby_match_started` (not the owner). On a dedicated server: `start_lobby_match(connect, server_id, ...)`, which reaches everyone. Members connect in `lobby_match_started` with `BeaconBoxSession.join`. If BeaconBox refuses a hosted match, `BeaconBoxSession.lobby_match_failed(message)` follows and hosting has stopped: take the owner back to the lobby, never start the match alone.
 - After the match the owner calls `end_lobby_match`; everyone gets `lobby_match_ended` and goes back to the lobby screen. Handle `lobby_left` (reasons `left`, `kicked`, `idle`, `gone`) by showing the menu.
 
 Keep BeaconBox calls in a few small scripts (as Beacon Rush does), not spread over the game.

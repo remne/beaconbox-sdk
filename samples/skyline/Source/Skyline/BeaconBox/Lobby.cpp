@@ -208,7 +208,17 @@ void ULobby::Hosted()
 	}
 	bHosting = false;
 	const UWorld* World = GetGameInstance()->GetWorld();
-	UBeaconBoxSubsystem::Get()->HostLobbyMatch(World->URL.Port, UBeaconBoxServer::Get()->GetQueryPort(), false, Report());
+	UBeaconBoxSubsystem::Get()->HostLobbyMatch(World->URL.Port, UBeaconBoxServer::Get()->GetQueryPort(), false, FBeaconBoxLobbyRead::CreateWeakLambda(this, [this](const FBeaconBoxResult& Result, const FBeaconBoxLobby&)
+	{
+		// BeaconBox may refuse, for example a listen server when the game allows none.
+		// Nobody was sent here: the owner goes back to the lobby and reads why.
+		if (!Result.IsOk())
+		{
+			GetGameInstance()->GetSubsystem<URaceSeries>()->Stop();
+			Tell(FText::Format(LOCTEXT("NotStarted", "THE RACE DID NOT START: {0}"), FText::FromString(Result.Message.ToUpper())));
+			AMenuMode::Open(*GetGameInstance()->GetWorld());
+		}
+	}));
 }
 
 void ULobby::StartOn(const FBeaconBoxServerEntry& Server)

@@ -21,6 +21,8 @@ var _shared := false
 var _lobby_screen: LobbyScreen
 ## The game is the match of the player's lobby.
 var _lobby_match := false
+## The owner's request to send everyone to a server.
+var _start_request := 0
 
 
 func _ready() -> void:
@@ -62,6 +64,10 @@ func _ready() -> void:
 	BeaconBox.lobby_left.connect(_on_lobby_left)
 	BeaconBox.lobby_match_started.connect(_on_lobby_match_started)
 	BeaconBox.lobby_match_ended.connect(_on_lobby_match_ended)
+	# BeaconBox may refuse the match, for example a listen server when the
+	# game allows none: the owner is back in the lobby with the reason.
+	BeaconBox.request_failed.connect(_on_request_failed)
+	BeaconBoxSession.lobby_match_failed.connect(_on_lobby_match_failed)
 	# A LAN party without the internet still plays: fighters from the local
 	# network come in without a ticket, unverified, and nothing is reported
 	# for them.
@@ -145,7 +151,7 @@ func _on_lobby_left(_lobby_id: String, reason: String) -> void:
 func _start_lobby_match(server: Dictionary) -> void:
 	var lobby := BeaconBox.get_lobby()
 	if not server.is_empty():
-		BeaconBox.start_lobby_match(
+		_start_request = BeaconBox.start_lobby_match(
 			"%s:%d" % [server.address, server.game_port], server.server_id, false
 		)
 		return
@@ -171,6 +177,16 @@ func _start_lobby_match(server: Dictionary) -> void:
 func _on_lobby_match_started(connect: String, server_id: String) -> void:
 	_join(connect, server_id, "")
 	_lobby_match = true
+
+
+func _on_request_failed(request: int, _code: int, message: String) -> void:
+	if request == _start_request and request != 0:
+		_start_request = 0
+		_lobby_screen.tell("The match did not start: %s" % message)
+
+
+func _on_lobby_match_failed(message: String) -> void:
+	_show_menu("The match did not start: %s" % message)
 
 
 func _on_lobby_match_ended() -> void:
