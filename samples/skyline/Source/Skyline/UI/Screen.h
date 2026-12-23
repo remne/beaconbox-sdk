@@ -22,6 +22,8 @@ protected:
 	void AddButton(const TAttribute<FText>& Text, TFunction<void()> Pressed, const TAttribute<bool>& IsChosen = false);
 	/** A button that opens a page with the same name. */
 	void AddPage(const FText& Text, TFunction<TSharedRef<SWidget>()> Make);
+	/** Opens the page of AddPage with this name, as its button does. */
+	void ShowPage(const FText& Text);
 
 	const ULook* Look = nullptr;
 
@@ -30,4 +32,6 @@ private:
 	TSharedPtr<SBox> Page;
 	TSharedPtr<SWidget> First;
 	FText OpenPage;
+	/** What each page's button does, by its name. */
+	TMap<FString, TFunction<void()>> Openers;
 };

@@ -2,6 +2,7 @@
 
 #include "Menu/PauseScreen.h"
 
+#include "BeaconBox/Lobby.h"
 #include "BeaconBox/OpenRace.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -44,6 +45,11 @@ void SPauseScreen::Construct(const FArguments& Arguments, APlayerController& InP
 	{
 		if (Player.IsValid())
 		{
+			// The owner of a lobby takes everyone back to it.
+			if (ULobby* Lobby = Player->GetGameInstance()->GetSubsystem<ULobby>())
+			{
+				Lobby->EndMatch();
+			}
 			AMenuMode::Open(*Player);
 		}
 	});

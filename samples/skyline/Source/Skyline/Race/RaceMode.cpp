@@ -2,16 +2,19 @@
 
 #include "Race/RaceMode.h"
 
+#include "BeaconBox/Lobby.h"
 #include "BeaconBox/RaceServer.h"
 #include "Course/Courses.h"
 #include "Engine/World.h"
 #include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
+#include "Menu/MenuMode.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Race/Checkpoint.h"
 #include "Race/RaceHud.h"
 #include "Race/RacePlayer.h"
+#include "Race/RaceSeries.h"
 #include "Race/RaceState.h"
 #include "Runner/Runner.h"
 
@@ -87,8 +90,79 @@ void ARaceMode::PostLogin(APlayerController* Player)
 		}
 		State->ColorNumber = Number;
 		State->bAdmin = URaceServer::IsAdmin(Player);
+		JoinSeries(*Player, *State);
 	}
 	Super::PostLogin(Player);
+}
+
+URaceSeries* ARaceMode::Series() const
+{
+	URaceSeries* Found = GetNetMode() == NM_ListenServer ? GetGameInstance()->GetSubsystem<URaceSeries>() : nullptr;
+	return Found != nullptr && Found->IsOn() ? Found : nullptr;
+}
+
+void ARaceMode::InitGameState()
+{
+	Super::InitGameState();
+	if (const URaceSeries* Found = Series())
+	{
+		Race().SetSeries(Found->GetDone() + 1, Found->GetRaces(), Found->GetTeamPoints());
+	}
+}
+
+void ARaceMode::JoinSeries(APlayerController& Player, ARunnerState& State)
+{
+	const URaceSeries* Found = Series();
+	if (Found == nullptr)
+	{
+		return;
+	}
+	const FString UserId = URaceServer::UserIdOf(&Player);
+	State.SeriesPoints = Found->PointsOf(UserId);
+	if (!Found->HasTeams())
+	{
+		return;
+	}
+	State.Team = Found->ChosenTeam(UserId);
+	if (State.Team < 0)
+	{
+		// Somebody who was not in the lobby evens out the teams.
+		const TArray<ARunnerState*> Runners = Race().GetRanking();
+		const int32 Blue = Runners.FilterByPredicate([&State](const ARunnerState* Other) { return Other != &State && Other->Team == 0; }).Num();
+		State.Team = Blue * 2 <= Runners.Num() - 1 ? 0 : 1;
+	}
+	// The team's color: the first and the sixth of the runner colors.
+	State.ColorNumber = State.Team == 0 ? 0 : 5;
+}
+
+void ARaceMode::ScoreRace()
+{
+	URaceSeries* Found = Series();
+	if (Found == nullptr)
+	{
+		return;
+	}
+	TArray<TPair<FString, int32>> Finishers;
+	for (ARunnerState* Runner : Race().GetRanking())
+	{
+		if (Runner->HasFinished())
+		{
+			Runner->SeriesPoints += URaceSeries::PointsFor(Finishers.Num());
+			Finishers.Emplace(URaceServer::UserIdOf(Runner->GetOwningController()), Runner->Team);
+		}
+	}
+	Found->Score(Finishers);
+	Race().SetSeries(Found->GetDone(), Found->GetRaces(), Found->GetTeamPoints());
+}
+
+void ARaceMode::FinishSeries()
+{
+	GetGameInstance()->GetSubsystem<URaceSeries>()->Stop();
+	if (ULobby* Lobby = GetGameInstance()->GetSubsystem<ULobby>())
+	{
+		Lobby->EndMatch();
+	}
+	AMenuMode::Open(*this);
 }
 
 void ARaceMode::Tick(float DeltaSeconds)
@@ -134,10 +208,28 @@ void ARaceMode::Tick(float DeltaSeconds)
 		if (bOver || EverybodyFinished())
 		{
 			State.SetPhase(ERacePhase::Results, Now + ResultSeconds);
+			ScoreRace();
 		}
 		break;
 	case ERacePhase::Results:
-		if (bOver)
+		if (bOver && bLeaving)
+		{
+			break;
+		}
+		if (bOver && Series() != nullptr)
+		{
+			bLeaving = true;
+			// A series goes on on the next course, until its last race.
+			if (Series()->IsOver())
+			{
+				FinishSeries();
+			}
+			else
+			{
+				NextCourse();
+			}
+		}
+		else if (bOver)
 		{
 			StartCountdown();
 		}

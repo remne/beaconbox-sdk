@@ -40,8 +40,9 @@ All code that talks to BeaconBox is in `Source/Skyline/BeaconBox`, one small cla
 | To host a race for friends | `Menu/MenuMode` (`HostRace`), `Race/RaceHud` | A listen server, `OnHostUnreachable` |
 | *Match in progress* while a race is on | `BeaconBox/RaceServer`, `BeaconBox/OpenRace` | `SetInMatch`, `SetJoinable` |
 | Admins who kick runners and change the course | `Race/RacePlayer`, `Menu/AdminPage` | `IsAdmin` |
+| A lobby before a series of races | `BeaconBox/Lobby`, `Menu/LobbyPage`, `Race/RaceSeries` | `CreateLobby`, `JoinLobby`, `SetLobbySettings`, `SetMemberValues`, `HostLobbyMatch`, `StartLobbyMatch`, the `OnLobby` events |
 
-Each of these classes except the last is a game instance subsystem with the parent `BeaconBox/PlayerFeature`, which leaves them out on a dedicated server.
+The classes in `BeaconBox` except `RaceServer` are game instance subsystems with the parent `BeaconBox/PlayerFeature`, which leaves them out on a dedicated server.
 
 `JoinServer` gets a ticket and travels to the server. `ABeaconBoxGameMode` registers the server, checks the tickets, names the players and removes those who are banned. If your game connects players in another way, use `GetTicket` and the functions of `UBeaconBoxServer` yourself.
 
@@ -61,6 +62,17 @@ Next to each course in **Courses**, **Host** starts a race that your friends joi
 Friends reach you over the internet, so forward UDP ports `7777` and `7778` in your router to your computer. When a friend cannot reach you, the race says so. You are the admin: the pause menu has a page to send runners away and to go on to the next course.
 
 Nobody can join during a race: friends see **Join** greyed out with *Match in progress* until the results. A race hosted this way does not count for the leaderboards, because only a server with a key reports who won.
+
+## Race a series in a lobby
+
+A lobby gathers friends before a series of three to five races, and is optional: everything above works without one. In **Lobby**, **Create a lobby** opens one that your friends join from your profile in BeaconBox; you can invite players there, or let anyone join, and then it is listed under **Open lobbies**.
+
+The owner chooses the course, the number of races and whether two teams race, BLUE and GOLD. Everyone picks a team and says when they are ready. Then the owner starts:
+
+- **Start on your PC:** your game is the server, as with **Host**, and BeaconBox sends everyone else to it. Each race gives points by place, 10 for the first down to 1 for the eighth, and the teams add up their runners' points. The courses take turns, and after the last race everyone is back in the lobby.
+- **Start on** a server from the list: everyone is sent there and races as usual, without a series. **Leave** in the owner's pause menu takes everyone back to the lobby.
+
+The lobby's settings (`course`, `races`, `teams`) and each member's values (`team`, `ready`) are the game's own text: BeaconBox keeps them and tells every member, but never reads them. `BeaconBox/Lobby` uses the plugin's functions directly; the plugin's online subsystem also offers lobbies as sessions, see its documentation.
 
 ## Run a server
 

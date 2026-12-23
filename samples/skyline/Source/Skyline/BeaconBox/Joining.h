@@ -22,9 +22,10 @@ enum class EJoinStep : uint8
 };
 
 /**
- * Gets the player onto a server, from three places: the server list in the
- * menu, the Join buttons in the BeaconBox client, and an invitation from a
- * friend. BeaconBox starts the game for the last two if it does not run yet.
+ * Gets the player onto a server, from four places: the server list in the
+ * menu, the Join buttons in the BeaconBox client, an invitation from a
+ * friend, and a lobby's match. BeaconBox starts the game for the middle two
+ * if it does not run yet. A Join on a friend in a lobby goes into the lobby.
  */
 UCLASS()
 class SKYLINE_API UJoining : public UPlayerFeature
@@ -43,6 +44,8 @@ public:
 	void GiveUp();
 	/** Joins if that is why BeaconBox started the game. Call it when the menu opens. */
 	void TakeRequest();
+	/** Goes to the server of a lobby's match. */
+	void Go(const FBeaconBoxJoinRequest& Request);
 
 	EJoinStep GetStep() const { return Step; }
 	const FString& GetProblem() const { return Problem; }

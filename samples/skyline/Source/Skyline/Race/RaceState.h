@@ -48,6 +48,14 @@ public:
 	UPROPERTY(Replicated)
 	bool bAdmin = false;
 
+	/** In a series: the points of the races so far. */
+	UPROPERTY(Replicated)
+	int32 SeriesPoints = 0;
+
+	/** In a series with teams: 0 or 1, otherwise -1. */
+	UPROPERTY(Replicated)
+	int32 Team = -1;
+
 	FLinearColor GetColor() const;
 	bool HasFinished() const { return FinishTime > 0; }
 	/** Server only. */
@@ -103,6 +111,14 @@ public:
 	int32 GetPlaces() const { return Places; }
 	bool HasPassword() const { return bPassword; }
 
+	/** A lobby's series of races: which race this is, from 1, of how many. Server only. */
+	void SetSeries(int32 NewRace, int32 NewRaces, const TArray<int32>& NewTeamPoints);
+	/** 0 outside a series. */
+	int32 GetSeriesRaces() const { return SeriesRaces; }
+	int32 GetSeriesRace() const { return SeriesRace; }
+	/** In a series with teams: the points of each team. */
+	const TArray<int32>& GetTeamPoints() const { return TeamPoints; }
+
 	/** The gates in their order. */
 	const TArray<TObjectPtr<ACheckpoint>>& GetCheckpoints() const { return Checkpoints; }
 	/** The runners, the leader first. */
@@ -133,6 +149,12 @@ private:
 	bool bPassword = false;
 	UPROPERTY(Replicated)
 	bool bHostedByPlayer = false;
+	UPROPERTY(Replicated)
+	int32 SeriesRace = 0;
+	UPROPERTY(Replicated)
+	int32 SeriesRaces = 0;
+	UPROPERTY(Replicated)
+	TArray<int32> TeamPoints;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ACheckpoint>> Checkpoints;

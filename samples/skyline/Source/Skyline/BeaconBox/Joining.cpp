@@ -2,6 +2,7 @@
 
 #include "BeaconBox/Joining.h"
 
+#include "BeaconBox/Lobby.h"
 #include "BeaconBoxSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -81,6 +82,17 @@ void UJoining::TakeRequest()
 }
 
 void UJoining::Requested(const FBeaconBoxJoinRequest& Request)
+{
+	// A friend in a lobby: the player goes into it, not onto a server.
+	if (!Request.LobbyId.IsEmpty())
+	{
+		GetGameInstance()->GetSubsystem<ULobby>()->Join(Request.LobbyId);
+		return;
+	}
+	Go(Request);
+}
+
+void UJoining::Go(const FBeaconBoxJoinRequest& Request)
 {
 	// If the server wants a password it refuses, and the player can type it then.
 	Target = Request;

@@ -13,6 +13,7 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Race/RaceCamera.h"
+#include "Race/RaceSeries.h"
 #include "Race/RaceState.h"
 #include "Rendering/SlateRenderer.h"
 #include "Runner/Runner.h"
@@ -286,13 +287,29 @@ void ARaceHud::DrawResults(const ARaceState& Race, const ARunnerState& Me)
 	Fill(Panel, Left, Top, Width, 150 + Row * Ranking.Num());
 	Fill(Accent, Left, Top, Width, 4);
 	Write(TEXT("RESULTS"), Left + 40, Top + 62, { .Font = Display, .Height = 60 });
+	const bool bSeries = Race.GetSeriesRaces() > 0;
+	if (bSeries)
+	{
+		// A lobby's series: the race, and the points of the teams or runners so far.
+		FString Standing = FString::Printf(TEXT("RACE %d OF %d"), Race.GetSeriesRace(), Race.GetSeriesRaces());
+		const TArray<int32>& Teams = Race.GetTeamPoints();
+		if (Teams.Num() == URaceSeries::TeamCount && Ranking.ContainsByPredicate([](const ARunnerState* Runner) { return Runner->Team >= 0; }))
+		{
+			Standing += FString::Printf(TEXT("   %s %d   %s %d"), *URaceSeries::TeamName(0), Teams[0], *URaceSeries::TeamName(1), Teams[1]);
+		}
+		Write(Standing, Left + Width - 40, Top + 62, { .Font = Label, .Height = 32, .Color = Quiet, .Anchor = 1 });
+	}
 	float Y = Top + 150;
 	for (int32 Index = 0; Index < Ranking.Num(); ++Index)
 	{
 		const ARunnerState& Entry = *Ranking[Index];
 		const FLinearColor& Color = &Entry == &Me ? Accent : Bright;
 		Write(FString::FromInt(Index + 1), Left + 40, Y, { .Font = Display, .Height = 40, .Color = Index == 0 ? Hot : Quiet });
-		Write(Entry.GetPlayerName(), Left + 110, Y, { .Font = Label, .Height = 36, .Color = Color });
+		Write(Entry.GetPlayerName(), Left + 110, Y, { .Font = Label, .Height = 36, .Color = bSeries && Entry.Team >= 0 ? Entry.GetColor() : Color });
+		if (bSeries)
+		{
+			Write(FString::Printf(TEXT("%d PTS"), Entry.SeriesPoints), Left + Width - 300, Y, { .Font = Label, .Height = 32, .Color = Quiet, .Anchor = 1 });
+		}
 		Write(Entry.HasFinished() ? Parts::TimeText(Entry.FinishTime) : FString(TEXT("DID NOT FINISH")), Left + Width - 40, Y,
 			{ .Font = Display, .Height = 36, .Color = Entry.HasFinished() ? Color : Quiet, .Anchor = 1, .bSteadyDigits = Entry.HasFinished() });
 		Y += Row;

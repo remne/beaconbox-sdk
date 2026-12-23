@@ -52,9 +52,20 @@ public:
 	/** Nobody comes in during a race. */
 	virtual void PreLoginAsync(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, const FOnPreLoginCompleteDelegate& OnComplete) override;
 	virtual void PostLogin(APlayerController* Player) override;
+	virtual void InitGameState() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	/** A lobby's series of races on this PC, or null. */
+	class URaceSeries* Series() const;
+	/** Points for the race that ended. */
+	void ScoreRace();
+	/** After the last race of a series everyone goes back to the lobby. */
+	void FinishSeries();
+	/** In a series: the runner's team and the points so far. */
+	void JoinSeries(APlayerController& Player, ARunnerState& State);
+	/** The series travels on: nothing more happens on this course. */
+	bool bLeaving = false;
 	void StartCountdown();
 	void BringBackTheFallen();
 	void PlaceAtStart(AController& Player);

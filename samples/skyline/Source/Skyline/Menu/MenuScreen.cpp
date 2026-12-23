@@ -3,6 +3,7 @@
 #include "Menu/MenuScreen.h"
 
 #include "BeaconBox/Joining.h"
+#include "BeaconBox/Lobby.h"
 #include "BeaconBox/Profile.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
@@ -13,6 +14,7 @@
 #include "Menu/GhostsPage.h"
 #include "Menu/JoinNotice.h"
 #include "Menu/LeaderboardPage.h"
+#include "Menu/LobbyPage.h"
 #include "Menu/MenuMode.h"
 #include "Menu/ServersPage.h"
 #include "Menu/SettingsPage.h"
@@ -41,6 +43,7 @@ void SMenuScreen::Construct(const FArguments& Arguments, AMenuPlayer& InPlayer)
 	AddPage(LOCTEXT("RaceAlone", "RACE ALONE"), [this, &InPlayer] { return SNew(SCoursesPage, InPlayer, *Look); });
 	AddPage(LOCTEXT("Servers", "SERVERS"), [this, &Game] { return SNew(SServersPage, Game, *Look); });
 	AddPage(LOCTEXT("Friends", "FRIENDS"), [this, &Game] { return SNew(SFriendsPage, Game, *Look); });
+	AddPage(LobbyTitle(), [this, &Game] { return SNew(SLobbyPage, Game, *Look); });
 	AddPage(LOCTEXT("Leaderboard", "LEADERBOARD"), [this, &Game] { return SNew(SLeaderboardPage, Game, *Look); });
 	AddPage(LOCTEXT("Ghosts", "GHOSTS"), [this, &Game] { return SNew(SGhostsPage, Game, *Look); });
 	AddPage(LOCTEXT("Career", "CAREER"), [this, &Game] { return SNew(SCareerPage, Game, *Look); });
@@ -52,6 +55,13 @@ void SMenuScreen::Construct(const FArguments& Arguments, AMenuPlayer& InPlayer)
 
 	ProfileChanged = Profile->OnChanged.AddSP(this, &SMenuScreen::ShowProfile);
 	ShowProfile();
+	// A player in a lobby, or who comes into one, sees it.
+	Lobby = Game.GetSubsystem<ULobby>();
+	LobbyEntered = Lobby->OnEntered.AddLambda([this] { ShowPage(LobbyTitle()); });
+	if (Lobby->IsIn())
+	{
+		ShowPage(LobbyTitle());
+	}
 	Joining.TakeRequest();
 }
 
@@ -61,6 +71,15 @@ SMenuScreen::~SMenuScreen()
 	{
 		Profile->OnChanged.Remove(ProfileChanged);
 	}
+	if (Lobby.IsValid())
+	{
+		Lobby->OnEntered.Remove(LobbyEntered);
+	}
+}
+
+FText SMenuScreen::LobbyTitle()
+{
+	return LOCTEXT("Lobby", "LOBBY");
 }
 
 TSharedRef<SWidget> SMenuScreen::MakeProfile()

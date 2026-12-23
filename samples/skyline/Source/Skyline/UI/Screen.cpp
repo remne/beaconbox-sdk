@@ -70,5 +70,14 @@ void SScreen::AddPage(const FText& Text, TFunction<TSharedRef<SWidget>()> Make)
 				+ SVerticalBox::Slot().FillHeight(1)[ Make() ]
 			]);
 	};
+	Openers.Add(Text.ToString(), Open);
 	AddButton(Text, Open, TAttribute<bool>::CreateLambda([this, Text] { return OpenPage.EqualTo(Text); }));
+}
+
+void SScreen::ShowPage(const FText& Text)
+{
+	if (const TFunction<void()>* Open = Openers.Find(Text.ToString()))
+	{
+		(*Open)();
+	}
 }

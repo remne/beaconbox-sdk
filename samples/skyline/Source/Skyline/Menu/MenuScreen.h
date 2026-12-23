@@ -19,12 +19,15 @@ public:
 	virtual ~SMenuScreen() override;
 
 private:
+	static FText LobbyTitle();
 	/** The player's picture and name. */
 	TSharedRef<SWidget> MakeProfile();
 	void ShowProfile();
 
 	TWeakObjectPtr<AMenuPlayer> Player;
 	TWeakObjectPtr<UProfile> Profile;
+	TWeakObjectPtr<class ULobby> Lobby;
+	FDelegateHandle LobbyEntered;
 	TSharedPtr<SBox> Picture;
 	FSlateRoundedBoxBrush PictureBrush{ FLinearColor::White, 0.f };
 	FDelegateHandle ProfileChanged;

@@ -2,7 +2,11 @@
 
 #include "BeaconBox/RaceServer.h"
 
+#include "BeaconBox/Lobby.h"
 #include "BeaconBoxServer.h"
+#include "BeaconBoxSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "GameFramework/Controller.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
@@ -139,9 +143,26 @@ bool URaceServer::IsAdmin(const AController* Player)
 	return Server != nullptr && Server->IsRunning() && Server->IsAdmin(Player);
 }
 
+FString URaceServer::UserIdOf(const AController* Player)
+{
+	const UBeaconBoxServer* Server = UBeaconBoxServer::Get();
+	FBeaconBoxPlayer Found;
+	if (Server != nullptr && Server->IsRunning() && Server->FindPlayer(Player, Found))
+	{
+		return Found.UserId;
+	}
+	const UBeaconBoxSubsystem* BeaconBox = UBeaconBoxSubsystem::Get();
+	return Player != nullptr && Player->IsLocalController() && BeaconBox != nullptr ? BeaconBox->GetUserId() : FString();
+}
+
 void URaceServer::Ready()
 {
 	UE_LOG(LogRaceServer, Log, TEXT("The race is not in the server list; it checks tickets with BeaconBox's keys"));
+	// A race that a lobby's owner hosts: now the others can come.
+	if (ULobby* Lobby = GetWorld()->GetGameInstance()->GetSubsystem<ULobby>())
+	{
+		Lobby->Hosted();
+	}
 }
 
 void URaceServer::OutOfReach(const FString& Message)

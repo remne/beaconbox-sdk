@@ -38,6 +38,13 @@ public:
 	 */
 	static bool IsAdmin(const AController* Player);
 
+	/**
+	 * The runner's BeaconBox user ID, which a lobby's series counts points
+	 * by: from the ticket, or the host's own. Empty for a runner let in
+	 * without a ticket.
+	 */
+	static FString UserIdOf(const AController* Player);
+
 	virtual void OnWorldBeginPlay(UWorld& World) override;
 	virtual void Deinitialize() override;
 

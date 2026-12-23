@@ -66,6 +66,8 @@ void ARunnerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ARunnerState, FinishTime);
 	DOREPLIFETIME(ARunnerState, ColorNumber);
 	DOREPLIFETIME(ARunnerState, bAdmin);
+	DOREPLIFETIME(ARunnerState, SeriesPoints);
+	DOREPLIFETIME(ARunnerState, Team);
 }
 
 void ARaceState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -77,6 +79,9 @@ void ARaceState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ARaceState, Places);
 	DOREPLIFETIME(ARaceState, bPassword);
 	DOREPLIFETIME(ARaceState, bHostedByPlayer);
+	DOREPLIFETIME(ARaceState, SeriesRace);
+	DOREPLIFETIME(ARaceState, SeriesRaces);
+	DOREPLIFETIME(ARaceState, TeamPoints);
 }
 
 void ARaceState::BeginPlay()
@@ -111,6 +116,14 @@ void ARaceState::SetPlaces(int32 NewPlaces, bool bNewPassword)
 {
 	Places = NewPlaces;
 	bPassword = bNewPassword;
+}
+
+void ARaceState::SetSeries(int32 NewRace, int32 NewRaces, const TArray<int32>& NewTeamPoints)
+{
+	SeriesRace = NewRace;
+	SeriesRaces = NewRaces;
+	TeamPoints = NewTeamPoints;
+	ForceNetUpdate();
 }
 
 void ARaceState::SetPhase(ERacePhase NewPhase, double NewPhaseEnd)
