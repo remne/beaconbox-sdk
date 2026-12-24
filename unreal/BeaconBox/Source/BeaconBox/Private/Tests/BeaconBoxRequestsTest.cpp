@@ -13,7 +13,7 @@
 
 namespace
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags RequestsTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
 	constexpr double TimeoutSeconds = 10;
 
 	/** Lets frames pass until bDone, which a delegate sets. */
@@ -47,7 +47,7 @@ namespace
 	}
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxPlayerRequestsTest, "BeaconBox.Requests.PlayerAndFriends", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxPlayerRequestsTest, "BeaconBox.Requests.PlayerAndFriends", RequestsTestFlags)
 
 bool FBeaconBoxPlayerRequestsTest::RunTest(const FString&)
 {
@@ -92,7 +92,7 @@ bool FBeaconBoxPlayerRequestsTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLobbyRequestsTest, "BeaconBox.Requests.Lobbies", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLobbyRequestsTest, "BeaconBox.Requests.Lobbies", RequestsTestFlags)
 
 bool FBeaconBoxLobbyRequestsTest::RunTest(const FString&)
 {
@@ -168,7 +168,7 @@ bool FBeaconBoxLobbyRequestsTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServerRequestsTest, "BeaconBox.Requests.ServersAndTickets", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServerRequestsTest, "BeaconBox.Requests.ServersAndTickets", RequestsTestFlags)
 
 bool FBeaconBoxServerRequestsTest::RunTest(const FString&)
 {
@@ -226,7 +226,7 @@ bool FBeaconBoxServerRequestsTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxProgressRequestsTest, "BeaconBox.Requests.ProgressAndLeaderboards", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxProgressRequestsTest, "BeaconBox.Requests.ProgressAndLeaderboards", RequestsTestFlags)
 
 bool FBeaconBoxProgressRequestsTest::RunTest(const FString&)
 {
@@ -293,7 +293,7 @@ bool FBeaconBoxProgressRequestsTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxCloudRequestsTest, "BeaconBox.Requests.CloudSaves", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxCloudRequestsTest, "BeaconBox.Requests.CloudSaves", RequestsTestFlags)
 
 bool FBeaconBoxCloudRequestsTest::RunTest(const FString&)
 {
@@ -333,7 +333,7 @@ bool FBeaconBoxCloudRequestsTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServerWithoutKeyTest, "BeaconBox.Server.NeedsAKey", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServerWithoutKeyTest, "BeaconBox.Server.NeedsAKey", RequestsTestFlags)
 
 bool FBeaconBoxServerWithoutKeyTest::RunTest(const FString&)
 {

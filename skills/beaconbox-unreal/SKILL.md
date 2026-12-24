@@ -99,7 +99,7 @@ Keep BeaconBox calls in a few small classes (as Skyline does in `Source/Skyline/
 
 - **The game:** package Win64 in **Shipping** (the editor's *Package Project*, or `RunUAT BuildCookRun -platform=Win64 -clientconfig=Shipping -cook -stage -pak -archive`). Upload the **folder** of the package. Debug symbols (`.pdb`) are left out of the upload by default; keep them yourself for crash reports.
 - **The launch settings** for the upload: the executable is `<Project>.exe`; the extra process name is **`<Project>-Win64-Shipping.exe`**, the real game process that `<Project>.exe` starts; **Network version** is your `net_version`; **This build uses the BeaconBox SDK** is ticked.
-- **A dedicated server** needs a `<Project>Server.Target.cs` and Unreal built **from source**: the Launcher version can't build server targets. Without one, run the server from the editor as above and tell the user so.
+- **A dedicated server** needs a `<Project>Server.Target.cs` and Unreal built **from source**: the Launcher version can't build server targets. `<sdk>/docs/unreal.md` (*Building the server*) has the target, the `RunUAT BuildCookRun -server -noclient` command and the network version rule: build the game with the same engine, or start the server with `-networkversionoverride=`. Never build the whole editor of the source engine; the command builds only what is needed. Without a source engine, run the server from the editor as above and tell the user so.
 
 ## 8. Then: the material for publishing
 

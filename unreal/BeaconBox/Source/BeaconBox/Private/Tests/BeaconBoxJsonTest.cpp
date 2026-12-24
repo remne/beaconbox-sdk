@@ -8,10 +8,10 @@
 
 namespace
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags JsonTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServersJsonTest, "BeaconBox.Json.ReadsServers", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServersJsonTest, "BeaconBox.Json.ReadsServers", JsonTestFlags)
 
 bool FBeaconBoxServersJsonTest::RunTest(const FString&)
 {
@@ -34,7 +34,7 @@ bool FBeaconBoxServersJsonTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxScoresJsonTest, "BeaconBox.Json.KeepsLargeScores", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxScoresJsonTest, "BeaconBox.Json.KeepsLargeScores", JsonTestFlags)
 
 bool FBeaconBoxScoresJsonTest::RunTest(const FString&)
 {
@@ -54,7 +54,7 @@ bool FBeaconBoxScoresJsonTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxProgressJsonTest, "BeaconBox.Json.ReadsProgress", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxProgressJsonTest, "BeaconBox.Json.ReadsProgress", JsonTestFlags)
 
 bool FBeaconBoxProgressJsonTest::RunTest(const FString&)
 {
@@ -75,7 +75,7 @@ bool FBeaconBoxProgressJsonTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServerInfoJsonTest, "BeaconBox.Json.KeepsThePasswordOnTheServer", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxServerInfoJsonTest, "BeaconBox.Json.KeepsThePasswordOnTheServer", JsonTestFlags)
 
 bool FBeaconBoxServerInfoJsonTest::RunTest(const FString&)
 {
@@ -91,7 +91,7 @@ bool FBeaconBoxServerInfoJsonTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLoginUrlTest, "BeaconBox.Login.CarriesTicketAndPassword", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLoginUrlTest, "BeaconBox.Login.CarriesTicketAndPassword", JsonTestFlags)
 
 bool FBeaconBoxLoginUrlTest::RunTest(const FString&)
 {
@@ -107,7 +107,7 @@ bool FBeaconBoxLoginUrlTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLoginUnverifiedTest, "BeaconBox.Login.WithoutATicketOnTheLan", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBeaconBoxLoginUnverifiedTest, "BeaconBox.Login.WithoutATicketOnTheLan", JsonTestFlags)
 
 bool FBeaconBoxLoginUnverifiedTest::RunTest(const FString&)
 {

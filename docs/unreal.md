@@ -228,6 +228,37 @@ Without `BEACONBOX_SERVER_KEY` the server then starts outside the list (`StartUn
 
 If your game mode needs another parent, call the functions of `UBeaconBoxServer` yourself. Their comments say where.
 
+### Building the server
+
+The engine from the Epic Games Launcher can't build a server. Get Unreal Engine's source code from [its GitHub repository](https://github.com/UnrealEngine/UnrealEngine), check out the release tag of your engine version, and run `Setup.bat`. You don't need to build the whole editor: the command below builds only what the server needs.
+
+Add a server target beside your game's target, in `Source/<Project>Server.Target.cs`:
+
+```csharp
+using UnrealBuildTool;
+
+public class MyGameServerTarget : TargetRules
+{
+	public MyGameServerTarget(TargetInfo Target) : base(Target)
+	{
+		Type = TargetType.Server;
+		DefaultBuildSettings = BuildSettingsVersion.Latest;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
+		ExtraModuleNames.Add("MyGame");
+	}
+}
+```
+
+Then build, cook and package it with the source engine:
+
+```
+Engine\Build\BatchFiles\RunUAT.bat BuildCookRun -project=<path>\MyGame.uproject -server -noclient -serverplatform=Win64 -serverconfig=Development -build -cook -stage -pak -archive -archivedirectory=<output folder>
+```
+
+The first build takes hours, because it also builds the editor that cooks the content. The server is `WindowsServer\<Project>Server.exe` in the output folder. For a Linux server, install Epic's cross-compile toolchain for your engine version and use `-serverplatform=Linux`. Use `-serverconfig=Shipping` for the servers you run for players.
+
+**Build the game with the same engine.** Unreal puts the engine's changelist in its network version and turns away players whose version differs. An engine built from source reports changelist 0, the Launcher's engine its own number. If players use a game built with another engine, start the server with `-networkversionoverride=<changelist>`, the `Changelist` in that engine's `Engine/Build/Build.version`.
+
 **Building a server:** Unreal Engine from the Epic Games Launcher cannot build dedicated servers; you need the engine's source code for that. To test with the Launcher's version, start the editor as a server:
 
 ```

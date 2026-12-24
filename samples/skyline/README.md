@@ -100,7 +100,13 @@ Set a password with the environment variable `SKYLINE_SERVER_PASSWORD`.
 
 **Without a key**, with `-Unlisted`, anyone can run a server, if the game's setting **Friends can join players on unregistered servers** is on. It is not in the server list. Players connect to its address, and their friends then see **Join** on them. It checks tickets with BeaconBox's public keys and reports no winners. Copy your user ID for `-Admins` from your profile in BeaconBox.
 
-To build a server without the editor you need Unreal Engine from its source code; the version from the Epic Games Launcher cannot do it.
+To build a server without the editor you need Unreal Engine from its source code; the version from the Epic Games Launcher cannot do it. The target is in `Source/SkylineServer.Target.cs`. Build, cook and package it with the engine's automation tool:
+
+```
+Engine\Build\BatchFiles\RunUAT.bat BuildCookRun -project=<path>\Skyline.uproject -server -noclient -serverplatform=Win64 -serverconfig=Development -build -cook -stage -pak -archive -archivedirectory=<output folder>
+```
+
+It builds the editor for the cook, so the first build takes a few hours. The server is `WindowsServer\SkylineServer.exe` in the output folder, and it takes the options above. Players can only join it from a game built with the same engine version: an engine built from source reports changelist 0, and Unreal turns away players whose changelist differs. Build the game with the same engine, or give the server `-networkversionoverride=<changelist>` with the changelist of the players' engine (`Engine\Build\Build.version`).
 
 ## Achievements and leaderboards
 

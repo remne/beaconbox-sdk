@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
 	"Version": 3,
-	"VersionName": "0.4.0",
+	"VersionName": "0.4.1",
 	"FriendlyName": "BeaconBox",
 	"Description": "Friends, servers, achievements, leaderboards and cloud saves from BeaconBox.",
 	"Category": "Online Platform",
