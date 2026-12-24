@@ -12,5 +12,11 @@ public class SkylineServerTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
 		ExtraModuleNames.Add("Skyline");
+		// Whoever runs a server needs its log.
+		if (Target.Configuration == UnrealTargetConfiguration.Shipping)
+		{
+			BuildEnvironment = TargetBuildEnvironment.Unique;
+			bUseLoggingInShipping = true;
+		}
 	}
 }
